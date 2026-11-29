@@ -10,7 +10,7 @@ namespace aether {
 
 struct ReadResult {
     uint64_t first_offset = 0;
-    std::vector<std::vector<uint8_t>> message;
+    std::vector<std::vector<uint8_t>> messages;
 };
 
 class TopicLog {
@@ -25,8 +25,8 @@ class TopicLog {
     uint64_t base_offset() const;
 
    private:
-    mutable std::mutex mtx;
-    std::deque<std::vector<uint8_t>> message_;
+    mutable std::mutex mtx_;
+    std::deque<std::vector<uint8_t>> messages_;
     uint64_t base_offset_ = 0;
 };
 }  // namespace aether
