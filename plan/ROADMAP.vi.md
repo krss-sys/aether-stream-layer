@@ -156,13 +156,13 @@ cmake -B build-tsan -DAETHER_SANITIZE=thread && cmake --build build-tsan -j && c
 
 **Hôm nay làm gì:** viết cấu trúc lưu message của một topic. **Mục tiêu:** `append` trả offset, `read(from, ...)` trả message theo offset. **Tại sao:** nhiều consumer group đọc cùng một message ở các vị trí khác nhau, nên không thể dùng `std::queue` (lấy ra là mất). Đây là điểm khác chính so với ý tưởng gốc.
 
-- [ ] `include/topic_log.hpp` + `src/topic_log.cpp`: `std::deque<std::vector<uint8_t>>` + `uint64_t base_offset_` (luôn 0 cho tới Phase 6; có sẵn để API không đổi) + `std::mutex`
-- [ ] API: `uint64_t append(std::vector<uint8_t>)` trả offset; `ReadResult read(uint64_t from, size_t max_msgs, size_t max_bytes)` trả `{first_offset, messages}`; `next_offset()`, `base_offset()`
-- [ ] Quy tắc `read` (chốt bằng test): `from < base` thì bắt đầu từ `base`; `from >= next` thì rỗng; dừng khi thêm message sẽ vượt `max_bytes`, **nhưng luôn trả ít nhất 1 message nếu có** (nếu không, một message lớn sẽ làm consumer kẹt mãi)
-- [ ] ⚠️ `read` copy payload khi đang giữ mutex. Đơn giản và đúng; chỉ tối ưu ở Phase 6 nếu số đo bảo phải làm
-- [ ] 🧪 `tests/test_topic_log.cpp`: offset 0..n-1 liên tục; đọc nhiều cửa sổ; đọc ở cuối → rỗng; `max_bytes` cắt đúng và vẫn trả 1; **đa luồng**: 4 thread append 5000 message mỗi thread (nhúng `t<id>_<seq>` vào payload) trong khi 1 thread đọc liên tục; sau join: đúng 20.000 message, offset không trùng không thiếu, `seq` của từng thread tăng dần
-- [ ] 🧪 Kiểm chứng test có tác dụng: tạm bỏ mutex, chạy TSan, phải thấy báo data race; trả mutex về rồi chạy lại xanh
-- [ ] 🌿 Commit: `feat: add in-memory topic log with offsets`
+- [x] `include/topic_log.hpp` + `src/topic_log.cpp`: `std::deque<std::vector<uint8_t>>` + `uint64_t base_offset_` (luôn 0 cho tới Phase 6; có sẵn để API không đổi) + `std::mutex`
+- [x] API: `uint64_t append(std::vector<uint8_t>)` trả offset; `ReadResult read(uint64_t from, size_t max_msgs, size_t max_bytes)` trả `{first_offset, messages}`; `next_offset()`, `base_offset()`
+- [x] Quy tắc `read` (chốt bằng test): `from < base` thì bắt đầu từ `base`; `from >= next` thì rỗng; dừng khi thêm message sẽ vượt `max_bytes`, **nhưng luôn trả ít nhất 1 message nếu có** (nếu không, một message lớn sẽ làm consumer kẹt mãi)
+- [x] ⚠️ `read` copy payload khi đang giữ mutex. Đơn giản và đúng; chỉ tối ưu ở Phase 6 nếu số đo bảo phải làm
+- [x] 🧪 `tests/test_topic_log.cpp`: offset 0..n-1 liên tục; đọc nhiều cửa sổ; đọc ở cuối → rỗng; `max_bytes` cắt đúng và vẫn trả 1; **đa luồng**: 4 thread append 5000 message mỗi thread (nhúng `t<id>_<seq>` vào payload) trong khi 1 thread đọc liên tục; sau join: đúng 20.000 message, offset không trùng không thiếu, `seq` của từng thread tăng dần
+- [x] 🧪 Kiểm chứng test có tác dụng: tạm bỏ mutex, chạy TSan, phải thấy báo data race; trả mutex về rồi chạy lại xanh
+- [x] 🌿 Commit: `feat: add in-memory topic log with offsets`
 
 **Xong khi:** TSan xanh; bạn giải thích được vì sao `TopicLog` là `deque` có offset chứ không phải `std::queue`.
 
