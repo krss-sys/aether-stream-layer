@@ -61,4 +61,17 @@
 
 ---
 
+## 📅 Day 4 — TopicLog
+
+**What was done:**
+- Added `include/topic_log.hpp` + `src/topic_log.cpp`: append-only log with offsets, `deque` + `mutex`.
+- Added `tests/test_topic_log.cpp`: offset continuity, multiple read windows, end-of-log, `max_bytes`, 4-thread append + 1-thread read (20,000 messages).
+
+**Verification:**
+- `./build/aether_tests --gtest_filter='TopicLog.*'` → green.
+- TSan → green.
+- Test-effectiveness check: commented out `lock_guard` in `TopicLog::append`, rebuilt with TSan, ran `TopicLog.ConcurrentAppendAndRead`. TSan reported a data race on `messages_` (deque::push_back). Restored `lock_guard`, TSan green. Confirms the concurrency test catches real races.
+
+---
+
 ## 📅 Day N — *(next entry when there is something to document)*
