@@ -172,12 +172,12 @@ cmake -B build-tsan -DAETHER_SANITIZE=thread && cmake --build build-tsan -j && c
 
 **Hôm nay làm gì:** lưu vị trí đã commit của từng `(topic, group)`. **Mục tiêu:** `get`/`commit` an toàn đa luồng, chỉ tiến không lùi. **Tại sao:** nhờ nó, consumer khởi động lại là đọc tiếp đúng chỗ, không đọc lại từ đầu.
 
-- [ ] `include/offset_tracker.hpp`: `std::unordered_map<std::string, uint64_t>` + `std::mutex`. Khóa = `topic + "/" + group` (tên đã được kiểm charset nên dấu `/` không thể xuất hiện trong tên, không có đụng khóa)
-- [ ] `uint64_t get(topic, group) const` (mặc định 0); `CommitResult commit(topic, group, offset)`: từ chối lùi, từ chối khi sẽ vượt `kMaxGroups` khóa. Việc "không vượt `next_offset`" do `Broker` kiểm (Ngày 7), vì tracker không biết log
-- [ ] ⚠️ Off-by-one, viết thành test cụ thể: log có 5 message; FETCH 3 → offset 0,1,2; `commit(3)`; FETCH → offset 3,4
-- [ ] 🧪 `tests/test_offset_tracker.cpp`: mặc định 0; tiến; từ chối lùi; hai group độc lập; hai topic độc lập; chạm giới hạn khóa; 8 thread commit tăng dần → kết quả cuối là max
-- [ ] 📝 `docs/phase-4.md` (Quyết định): tracker **không** lưu xuống đĩa (restart broker là mất, thống nhất với hướng AP in-memory)
-- [ ] 🌿 Commit: `feat: add consumer group offset tracker`
+- [x] `include/offset_tracker.hpp`: `std::unordered_map<std::string, uint64_t>` + `std::mutex`. Khóa = `topic + "/" + group` (tên đã được kiểm charset nên dấu `/` không thể xuất hiện trong tên, không có đụng khóa)
+- [x] `uint64_t get(topic, group) const` (mặc định 0); `CommitResult commit(topic, group, offset)`: từ chối lùi, từ chối khi sẽ vượt `kMaxGroups` khóa. Việc "không vượt `next_offset`" do `Broker` kiểm (Ngày 7), vì tracker không biết log
+- [x] ⚠️ Off-by-one, viết thành test cụ thể: log có 5 message; FETCH 3 → offset 0,1,2; `commit(3)`; FETCH → offset 3,4
+- [x] 🧪 `tests/test_offset_tracker.cpp`: mặc định 0; tiến; từ chối lùi; hai group độc lập; hai topic độc lập; chạm giới hạn khóa; 8 thread commit tăng dần → kết quả cuối là max
+- [x] 📝 `docs/phase-4.md` (Quyết định): tracker **không** lưu xuống đĩa (restart broker là mất, thống nhất với hướng AP in-memory)
+- [x] 🌿 Commit: `feat: add consumer group offset tracker`
 
 **Xong khi:** test xanh; bạn giải thích được vì sao khóa gồm cả topic.
 

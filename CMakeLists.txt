@@ -55,6 +55,7 @@ add_executable(aether_tests
     tests/test_client_reconnect.cpp
     tests/test_message.cpp
     tests/test_topic_log.cpp
+    tests/test_offset_tracker.cpp
 )
 target_link_libraries(aether_tests PRIVATE aether_core GTest::gtest_main)
 gtest_discover_tests(aether_tests)
