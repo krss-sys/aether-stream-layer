@@ -4,6 +4,7 @@
 #include <string>
 #include <unordered_map>
 #include <utility>
+
 #include "config.hpp"
 
 namespace aether {
@@ -36,7 +37,8 @@ inline uint64_t OffsetTracker::get(const std::string& topic, const std::string& 
     return it->second;
 }
 
-inline CommitResult OffsetTracker::commit(const std::string& topic, const std::string& group, uint64_t offset) {
+inline CommitResult OffsetTracker::commit(const std::string& topic, const std::string& group,
+                                          uint64_t offset) {
     std::lock_guard<std::mutex> lock(mtx_);
 
     std::string key = make_key(topic, group);
