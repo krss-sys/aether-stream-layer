@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <mutex>
+#include <utility>
 
 namespace aether {
 
@@ -14,7 +15,7 @@ uint64_t TopicLog::append(std::vector<uint8_t> message) {
     return offset;
 }
 
-ReadResult TopicLog::read(uint64_t from, std::size_t max_msgs, std::size_t max_bytes) const {
+ReadResult TopicLog::read(uint64_t from, size_t max_msgs, size_t max_bytes) const {
     std::lock_guard<std::mutex> lock(mtx_);
 
     ReadResult result;
@@ -29,12 +30,12 @@ ReadResult TopicLog::read(uint64_t from, std::size_t max_msgs, std::size_t max_b
 
     result.first_offset = start;
 
-    std::size_t idx = static_cast<std::size_t>(start - base_offset_);
-    std::size_t bytes = 0;
+    size_t idx = static_cast<size_t>(start - base_offset_);
+    size_t bytes = 0;
 
     while (idx < messages_.size() && result.messages.size() < max_msgs) {
         const auto& msg = messages_[idx];
-        std::size_t msg_size = msg.size();
+        size_t msg_size = msg.size();
 
         if (!result.messages.empty() && bytes + msg_size > max_bytes) {
             break;
