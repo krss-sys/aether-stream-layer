@@ -74,4 +74,19 @@
 
 ---
 
+## 📅 Day 5 — OffsetTracker
+
+**What was done:**
+- Added `include/offset_tracker.hpp` (header-only): `OffsetTracker` with `get`/`commit`, keyed by `topic + "/" + group`.
+- Added `tests/test_offset_tracker.cpp`: default 0, forward commit, reject backward, same offset ok, two groups independent, two topics independent, off-by-one, `kMaxGroups` limit, 8-thread concurrent commit.
+
+**Decisions:**
+- **D11 — OffsetTracker does not persist to disk.** Restarting the broker loses all committed offsets. This matches the AP in-memory design: fast, simple, and data loss on crash is accepted and documented.
+
+**Verification:**
+- `./build/aether_tests --gtest_filter='OffsetTracker.*'` → green.
+- TSan → green.
+
+---
+
 ## 📅 Day N — *(next entry when there is something to document)*
