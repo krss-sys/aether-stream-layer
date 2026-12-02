@@ -17,6 +17,7 @@ constexpr std::size_t kMaxMessageSize = kMaxFrameSize - 128;
 constexpr std::size_t kMaxTopics = 64;
 constexpr std::size_t kMaxGroups = 1024;
 constexpr std::size_t kMaxFetchMessages = 1000;
+constexpr std::size_t kIngestCapacity = 65536;
 
 static_assert(kMaxMessageSize + 17 <= kMaxFrameSize,
               "FETCH response header does not fit in a frame");
