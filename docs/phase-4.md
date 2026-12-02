@@ -89,4 +89,21 @@
 
 ---
 
+## 📅 Day 6 — Bounded ingest queue
+
+**What was done:**
+- `ThreadSafeQueue`: added `explicit ThreadSafeQueue(std::size_t capacity = 0)`, `bool try_push(T&)`, `std::size_t size() const`. `capacity = 0` keeps unlimited behavior; `push`/`pop`/`close` unchanged.
+- `config.hpp`: added `kIngestCapacity = 65536` (used by Broker on Day 7).
+- `tests/test_thread_safe_queue.cpp`: added bounded tests (full → false, pop → true, close → false, unlimited, MPMC 4P/2C).
+
+**Decisions:**
+- **D12 — `try_push` takes `T&` and moves only after the bounds check.** Taking by value would copy; moving before the check would consume the item on rejection, making `kBusy` impossible to return with the payload intact.
+- **D13 — `capacity = 0` means unlimited**, preserving the old 6 tests. Broker always passes `kIngestCapacity` (non-zero) on Day 7.
+
+**Verification:**
+- `./build/aether_tests` → green (old + new tests).
+- TSan → green.
+
+---
+
 ## 📅 Day N — *(next entry when there is something to document)*
