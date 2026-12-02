@@ -187,12 +187,12 @@ cmake -B build-tsan -DAETHER_SANITIZE=thread && cmake --build build-tsan -j && c
 
 **Hôm nay làm gì:** thêm dung lượng tối đa và `try_push` vào `ThreadSafeQueue`. **Mục tiêu:** khi đầy thì **từ chối** thay vì phình bộ nhớ. **Tại sao:** AP nghĩa là "vẫn trả lời khi quá tải". Hàng đợi vô hạn sẽ OOM và chết hẳn; hàng đợi có giới hạn + `kBusy` thì mất một phần ghi nhưng server vẫn sống.
 
-- [ ] Đọc lại `include/thread_safe_queue.hpp`: hiện `push` luôn thành công, không có giới hạn
-- [ ] Thêm `explicit ThreadSafeQueue(size_t capacity = 0)` (0 = không giới hạn → hành vi cũ, 6 test cũ không được đổi) và `bool try_push(T& item)`; thêm `size() const`; thêm hằng `kIngestCapacity = 65536` vào `config.hpp` (dung lượng hàng đợi ingest của broker, dùng ở Ngày 7)
-- [ ] ⚠️ `try_push` nhận `T&` và chỉ `std::move` **sau khi** chắc chắn nhận. Nếu nhận theo giá trị hoặc move trước khi kiểm, message bị từ chối đã bị "ăn mất" và không thể trả `kBusy` kèm dữ liệu còn nguyên. Chỉ `notify_one()` khi push thành công
-- [ ] Quy tắc: queue đã `close()` thì `try_push` trả `false`
-- [ ] 🧪 Thêm test: đầy → `false`, `pop` một cái → `true`; sau `close()` → `false`; **MPMC có giới hạn**: 4 producer `try_push` 10.000 mỗi thread (không thử lại), 2 consumer; kiểm `accepted + rejected == 40000` và `popped == accepted`. Chạy dưới TSan
-- [ ] 🌿 Commit: `feat: add bounded mode and try_push to ThreadSafeQueue`
+- [x] Đọc lại `include/thread_safe_queue.hpp`: hiện `push` luôn thành công, không có giới hạn
+- [x] Thêm `explicit ThreadSafeQueue(size_t capacity = 0)` (0 = không giới hạn → hành vi cũ, 6 test cũ không được đổi) và `bool try_push(T& item)`; thêm `size() const`; thêm hằng `kIngestCapacity = 65536` vào `config.hpp` (dung lượng hàng đợi ingest của broker, dùng ở Ngày 7)
+- [x] ⚠️ `try_push` nhận `T&` và chỉ `std::move` **sau khi** chắc chắn nhận. Nếu nhận theo giá trị hoặc move trước khi kiểm, message bị từ chối đã bị "ăn mất" và không thể trả `kBusy` kèm dữ liệu còn nguyên. Chỉ `notify_one()` khi push thành công
+- [x] Quy tắc: queue đã `close()` thì `try_push` trả `false`
+- [x] 🧪 Thêm test: đầy → `false`, `pop` một cái → `true`; sau `close()` → `false`; **MPMC có giới hạn**: 4 producer `try_push` 10.000 mỗi thread (không thử lại), 2 consumer; kiểm `accepted + rejected == 40000` và `popped == accepted`. Chạy dưới TSan
+- [x] 🌿 Commit: `feat: add bounded mode and try_push to ThreadSafeQueue`
 
 **Xong khi:** 6 test cũ vẫn xanh cùng các test mới; bạn giải thích được vì sao `try_push` không nhận theo giá trị.
 

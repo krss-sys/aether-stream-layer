@@ -8,6 +8,8 @@
 
 #include "thread_safe_queue.hpp"
 
+using namespace aether;
+
 TEST(ThreadSafeQueueTest, BasicPushPop) {
     aether::ThreadSafeQueue<int> queue;
     queue.push(42);
@@ -121,4 +123,93 @@ TEST(ThreadSafeQueueTest, PopForSuccessBeforeTimeout) {
 
     ASSERT_TRUE(popped.has_value());
     EXPECT_EQ(popped.value(), 99);
+}
+
+TEST(ThreadSafeQueueBounded, TryPushRejectsWhenFull) {
+    ThreadSafeQueue<int> q(2);
+
+    int a = 1, b = 2, c = 3;
+    EXPECT_TRUE(q.try_push(a));
+    EXPECT_TRUE(q.try_push(b));
+    EXPECT_FALSE(q.try_push(c));
+    EXPECT_EQ(q.size(), 2u);
+
+    auto v = q.pop();
+    ASSERT_TRUE(v.has_value());
+    EXPECT_EQ(*v, 1);
+
+    EXPECT_TRUE(q.try_push(c));
+    EXPECT_EQ(q.size(), 2u);
+}
+
+TEST(ThreadSafeQueueBounded, TryPushRejectsAfterClose) {
+    ThreadSafeQueue<int> q(10);
+    q.close();
+
+    int x = 1;
+    EXPECT_FALSE(q.try_push(x));
+}
+
+TEST(ThreadSafeQueueBounded, UnlimitedWhenCapacityZero) {
+    ThreadSafeQueue<int> q;
+    for (int i = 0; i < 1000; ++i) {
+        int v = i;
+        EXPECT_TRUE(q.try_push(v));
+    }
+    EXPECT_EQ(q.size(), 1000u);
+}
+
+TEST(ThreadSafeQueueBounded, MpmcBounded) {
+    constexpr int kProducers = 4;
+    constexpr int kConsumers = 2;
+    constexpr int kPerProducer = 10000;
+    constexpr int kCapacity = 256;
+    constexpr int kTotal = kProducers * kPerProducer;
+
+    ThreadSafeQueue<int> q(kCapacity);
+
+    std::atomic<int> accepted{0};
+    std::atomic<int> rejected{0};
+    std::atomic<int> popped{0};
+
+    std::vector<std::thread> producers;
+    producers.reserve(static_cast<std::size_t>(kProducers));
+    for (int p = 0; p < kProducers; ++p) {
+        producers.emplace_back([&q, &accepted, &rejected, p]() {
+            for (int i = 0; i < kPerProducer; ++i) {
+                int v = p * kPerProducer + i;
+                if (q.try_push(v)) {
+                    accepted.fetch_add(1, std::memory_order_relaxed);
+                } else {
+                    rejected.fetch_add(1, std::memory_order_relaxed);
+                }
+            }
+        });
+    }
+
+    std::vector<std::thread> consumers;
+    consumers.reserve(static_cast<std::size_t>(kConsumers));
+    for (int c = 0; c < kConsumers; ++c) {
+        consumers.emplace_back([&q, &popped]() {
+            while (true) {
+                auto v = q.pop();
+                if (!v.has_value()) {
+                    break;
+                }
+                popped.fetch_add(1, std::memory_order_relaxed);
+            }
+        });
+    }
+
+    for (auto& t : producers) {
+        t.join();
+    }
+    q.close();
+    for (auto& t : consumers) {
+        t.join();
+    }
+
+    EXPECT_EQ(accepted.load() + rejected.load(), kTotal);
+    EXPECT_EQ(popped.load(), accepted.load());
+    EXPECT_EQ(q.size(), 0u);
 }

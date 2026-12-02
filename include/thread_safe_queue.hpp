@@ -2,9 +2,11 @@
 
 #include <chrono>
 #include <condition_variable>
+#include <cstddef>
 #include <mutex>
 #include <optional>
 #include <queue>
+#include <utility>
 
 namespace aether {
 template <typename T>
@@ -14,9 +16,10 @@ class ThreadSafeQueue {
     mutable std::mutex mtx_;
     std::condition_variable cv_;
     bool closed_ = false;
+    size_t capacity_ = 0;
 
    public:
-    ThreadSafeQueue() = default;
+    explicit ThreadSafeQueue(size_t capacity = 0) : capacity_(capacity) {}
 
     void push(T item) {
         {
@@ -24,6 +27,17 @@ class ThreadSafeQueue {
             q_.push(std::move(item));
         }
         cv_.notify_one();
+    }
+
+    bool try_push(T& item) {
+        {
+            std::lock_guard<std::mutex> lock(mtx_);
+            if (closed_) return false;
+            if (capacity_ != 0 && q_.size() >= capacity_) return false;
+            q_.push(std::move(item));
+        }
+        cv_.notify_one();
+        return true;
     }
 
     std::optional<T> pop() {
@@ -62,6 +76,11 @@ class ThreadSafeQueue {
         T item = std::move(q_.front());
         q_.pop();
         return item;
+    }
+
+    size_t size() const {
+        std::lock_guard<std::mutex> lock(mtx_);
+        return q_.size();
     }
 };
 }  // namespace aether
