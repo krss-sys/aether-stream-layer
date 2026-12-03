@@ -106,4 +106,22 @@
 
 ---
 
+## 📅 Day 7 — Broker
+
+**What was done:**
+- Added `include/broker.hpp` + `src/broker.cpp`: `Broker` wiring `ThreadSafeQueue` (ingest), `TopicLog` (per-topic), `OffsetTracker`. `produce`/`fetch`/`commit`/`start`/`stop`.
+- Async worker (`std::jthread`) drains the ingest queue into `TopicLog`.
+- Added `tests/test_broker.cpp`: produce-without-start fills queue then `kBusy`; produce/fetch after worker; 1000 messages in order; fetch/commit/fetch; unknown topic; commit beyond next_offset rejected; `stop()` drains accepted messages.
+
+**Decisions:**
+- **D14 — Constructor does not start the worker.** `start()`/`stop()` are explicit, so tests can create a broker without a worker (needed for deterministic overload tests on Day 25).
+- **D15 — Topics are created in `produce`, not in the worker.** Creating them lazily in the worker would let unknown topics sit in the queue uncounted, exceeding `kMaxTopics`. `fetch`/`commit` never create topics (rule (i)).
+- **D16 — `topics_` stores `unique_ptr<TopicLog>`.** Keeps `TopicLog` addresses stable across rehash, so the worker's raw pointer stays valid.
+
+**Verification:**
+- `./build/aether_tests --gtest_filter='Broker.*'` → green.
+- TSan → green.
+
+---
+
 ## 📅 Day N — *(next entry when there is something to document)*
