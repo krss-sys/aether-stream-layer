@@ -109,7 +109,5 @@ void Broker::stop() {
     }
 }
 
-Broker::~Broker() {
-    stop();
-}
+Broker::~Broker() { stop(); }
 }  // namespace aether
