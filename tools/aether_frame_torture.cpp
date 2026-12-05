@@ -4,13 +4,18 @@
 #include <unistd.h>
 
 #include <chrono>
+#include <cstdint>
 #include <iostream>
-#include <string>
 #include <thread>
 #include <vector>
 
 #include "config.hpp"
 #include "frame.hpp"
+
+namespace {
+const std::vector<uint8_t> kPingPayload = {0x04, 0x00, 0x00};
+const std::vector<uint8_t> kPingResponse = {0x00, 0x00, 0x00, 0x01, 0x00};
+}  // namespace
 
 int connect_to_server() {
     int sock = ::socket(AF_INET, SOCK_STREAM, 0);
@@ -32,36 +37,59 @@ int connect_to_server() {
     return sock;
 }
 
+bool read_exact(int sock, std::vector<uint8_t>& out, size_t n) {
+    out.resize(n);
+    size_t got = 0;
+    while (got < n) {
+        ssize_t r = ::recv(sock, out.data() + got, n - got, 0);
+        if (r <= 0) {
+            return false;
+        }
+        got += static_cast<size_t>(r);
+    }
+    return true;
+}
+
 bool run_coalescing_test() {
-    std::cout << "[TEST] Running Packet Coalescing Test...\n";
+    std::cout << "[TEST 1] Running Packet Coalescing Test...\n";
     int sock = connect_to_server();
-
-    std::string msg1 = "Hello Aether 1";
-    std::string msg2 = "System Programming 2";
-    std::string msg3 = "C++20 Network 3";
-
-    auto raw1 = aether::encode_frame(std::vector<uint8_t>(msg1.begin(), msg1.end()));
-    auto raw2 = aether::encode_frame(std::vector<uint8_t>(msg2.begin(), msg2.end()));
-    auto raw3 = aether::encode_frame(std::vector<uint8_t>(msg3.begin(), msg3.end()));
-
-    std::vector<uint8_t> big_buffer;
-    big_buffer.insert(big_buffer.end(), raw1.begin(), raw1.end());
-    big_buffer.insert(big_buffer.end(), raw2.begin(), raw2.end());
-    big_buffer.insert(big_buffer.end(), raw3.begin(), raw3.end());
-
-    ssize_t sent = ::send(sock, big_buffer.data(), big_buffer.size(), 0);
-    bool ok = false;
-    if (sent < 0) {
-        std::cerr << "[ERROR] Send failed\n";
-        ok = false;
-    } else {
-        std::cout << "[PASS] Sent " << sent << " bytes in a single chunk (coalescing)\n";
-        ok = true;
+    if (sock < 0) {
+        return false;
     }
 
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
-    close(sock);
+    auto ping_frame = aether::encode_frame(kPingPayload);
+    std::vector<uint8_t> big_buffer;
+    for (int i = 0; i < 3; ++i) {
+        big_buffer.insert(big_buffer.end(), ping_frame.begin(), ping_frame.end());
+    }
 
+    ssize_t sent = ::send(sock, big_buffer.data(), big_buffer.size(), 0);
+    if (sent != static_cast<ssize_t>(big_buffer.size())) {
+        std::cerr << "[ERROR] Send failed\n";
+        close(sock);
+        return false;
+    }
+
+    bool ok = true;
+    for (int i = 0; i < 3; ++i) {
+        std::vector<uint8_t> resp;
+        if (!read_exact(sock, resp, kPingResponse.size())) {
+            std::cerr << "[ERROR] Recv failed for response " << i << "\n";
+            ok = false;
+            break;
+        }
+        if (resp != kPingResponse) {
+            std::cerr << "[FAIL] Response " << i << " mismatch\n";
+            ok = false;
+            break;
+        }
+    }
+
+    if (ok) {
+        std::cout << "[PASS] Coalesced 3 PING frames, got 3 kOk responses\n";
+    }
+
+    close(sock);
     return ok;
 }
 
@@ -69,7 +97,6 @@ bool run_fragmentation_test() {
     std::cout << "\n[TEST 2] Running Packet Fragmentation Test...\n";
     int sock = connect_to_server();
     if (sock < 0) {
-        std::cerr << "[ERROR] Failed to connect to server\n";
         return false;
     }
 
@@ -78,15 +105,13 @@ bool run_fragmentation_test() {
         std::cerr << "[WARN] Failed to set TCP_NODELAY\n";
     }
 
-    std::string msg = "Slow Fragmented Frame";
-    auto raw_frame = aether::encode_frame(std::vector<uint8_t>(msg.begin(), msg.end()));
-
-    std::cout << "[INFO] Sending " << raw_frame.size()
+    auto ping_frame = aether::encode_frame(kPingPayload);
+    std::cout << "[INFO] Sending " << ping_frame.size()
               << " bytes, 1 byte at a time (50ms delay)...\n";
 
     bool ok = true;
-    for (size_t i = 0; i < raw_frame.size(); ++i) {
-        ssize_t sent = ::send(sock, &raw_frame[i], 1, 0);
+    for (size_t i = 0; i < ping_frame.size(); ++i) {
+        ssize_t sent = ::send(sock, &ping_frame[i], 1, 0);
         if (sent <= 0) {
             std::cerr << "[ERROR] Send failed at byte " << i << "\n";
             ok = false;
@@ -100,23 +125,17 @@ bool run_fragmentation_test() {
         return false;
     }
 
-    std::vector<uint8_t> echo(raw_frame.size());
-    size_t got = 0;
-    while (got < echo.size()) {
-        ssize_t n = ::recv(sock, echo.data() + got, echo.size() - got, 0);
-        if (n <= 0) {
-            std::cerr << "[ERROR] Recv failed or EOF at byte " << got << "\n";
-            close(sock);
-            return false;
-        }
-        got += n;
+    std::vector<uint8_t> resp;
+    if (!read_exact(sock, resp, kPingResponse.size())) {
+        std::cerr << "[ERROR] Recv failed\n";
+        close(sock);
+        return false;
     }
 
-    if (echo == raw_frame) {
-        std::cout << "[PASS] Fragmented frame echoed correctly\n";
+    if (resp == kPingResponse) {
+        std::cout << "[PASS] Fragmented PING frame reassembled, got kOk\n";
     } else {
-        std::cout << "[FAIL] Echo mismatch (got " << echo.size() << " bytes, expected "
-                  << raw_frame.size() << ")\n";
+        std::cerr << "[FAIL] Response mismatch\n";
         ok = false;
     }
 
@@ -127,15 +146,18 @@ bool run_fragmentation_test() {
 bool run_malicious_test() {
     std::cout << "\n[TEST 3] Running Packet Malicious Test...\n";
     int sock = connect_to_server();
+    if (sock < 0) {
+        return false;
+    }
 
-    std::vector<uint8_t> badFrame = {0xFF, 0xFF, 0xFF, 0xFF, 'a', 'b'};
-    ssize_t sent = ::send(sock, badFrame.data(), badFrame.size(), 0);
+    std::vector<uint8_t> bad_frame = {0xFF, 0xFF, 0xFF, 0xFF, 'a', 'b'};
+    ssize_t sent = ::send(sock, bad_frame.data(), bad_frame.size(), 0);
     if (sent < 0) {
         std::cerr << "[ERROR] Send malicious frame failed\n";
         ::close(sock);
         return false;
     }
-    std::cout << "Already sent the read command frame (len = 0xFFFFFFFF)\n";
+    std::cout << "Sent bad frame (len = 0xFFFFFFFF)\n";
 
     char buf[16];
     ssize_t n = recv(sock, buf, sizeof(buf), 0);
@@ -143,14 +165,14 @@ bool run_malicious_test() {
     ::close(sock);
 
     if (n == 0) {
-        std::cout << "[PASS] Server has closed the connection (defense succeeded)\n";
+        std::cout << "[PASS] Server closed the connection (defense succeeded)\n";
         return true;
     }
     if (n < 0) {
-        std::cout << "[PASS] Server has closed the connection (recv error)\n\n";
+        std::cout << "[PASS] Server closed the connection (recv error)\n";
         return true;
     }
-    std::cerr << "[FAIL] Server is still open (n = " << n << ")\n\n";
+    std::cerr << "[FAIL] Server is still open (n = " << n << ")\n";
     return false;
 }
 
@@ -165,8 +187,7 @@ int main() {
     if (all_pass) {
         std::cout << "\n[ALL PASS] All tests passed!\n";
         return EXIT_SUCCESS;
-    } else {
-        std::cout << "[SOME FAIL] Some tests failed!\n";
-        return EXIT_FAILURE;
     }
+    std::cout << "[SOME FAIL] Some tests failed!\n";
+    return EXIT_FAILURE;
 }

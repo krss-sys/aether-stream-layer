@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <string>
 
+#include "broker.hpp"
 #include "config.hpp"
 #include "file_descriptor.hpp"
 #include "thread_pool.hpp"
@@ -24,6 +25,7 @@ class TcpServer {
    private:
     uint16_t port_;
     FileDescriptor listen_fd_;
+    Broker broker_;
     ThreadPool pool_{aether::config::kWorkerCount};
 };
 

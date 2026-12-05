@@ -79,19 +79,19 @@ static bool valid_topic_name(std::span<const uint8_t> name) {
     return true;
 }
 
-static void append_u16_be(std::vector<uint8_t>& out, uint16_t value) {
+void append_u16_be(std::vector<uint8_t>& out, uint16_t value) {
     out.push_back(static_cast<uint8_t>(value >> 8));
     out.push_back(static_cast<uint8_t>(value));
 }
 
-static void append_u32_be(std::vector<uint8_t>& out, uint32_t value) {
+void append_u32_be(std::vector<uint8_t>& out, uint32_t value) {
     out.push_back(static_cast<uint8_t>(value >> 24));
     out.push_back(static_cast<uint8_t>(value >> 16));
     out.push_back(static_cast<uint8_t>(value >> 8));
     out.push_back(static_cast<uint8_t>(value));
 }
 
-static void append_u64_be(std::vector<uint8_t>& out, uint64_t value) {
+void append_u64_be(std::vector<uint8_t>& out, uint64_t value) {
     out.push_back(static_cast<uint8_t>(value >> 56));
     out.push_back(static_cast<uint8_t>(value >> 48));
     out.push_back(static_cast<uint8_t>(value >> 40));
@@ -102,7 +102,7 @@ static void append_u64_be(std::vector<uint8_t>& out, uint64_t value) {
     out.push_back(static_cast<uint8_t>(value));
 }
 
-static void append_bytes(std::vector<uint8_t>& out, std::span<const uint8_t> bytes) {
+void append_bytes(std::vector<uint8_t>& out, std::span<const uint8_t> bytes) {
     out.insert(out.end(), bytes.begin(), bytes.end());
 }
 

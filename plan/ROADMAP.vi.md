@@ -218,13 +218,13 @@ cmake -B build-tsan -DAETHER_SANITIZE=thread && cmake --build build-tsan -j && c
 
 **Hôm nay làm gì:** thay `handle_echo` bằng `handle_session` đọc lệnh v1 và gọi `Broker`. **Mục tiêu:** `nc` + `xxd` chơi được với server như một broker. **Tại sao:** thấy hệ thống sống sớm; phần mạng không đổi nên rủi ro thấp.
 
-- [ ] Trong `session.cpp`: `handle_session(std::shared_ptr<FileDescriptor>, Broker&)`: `recv_some` → `FrameDecoder` → `decode_request` → dispatch → `encode_response` → `encode_frame` → `send_all`. `PING`/`PRODUCE`/`FETCH`/`COMMIT` gọi `Broker` và trả response **ngay**. ⚠️ Đặt phần "request → response" vào một hàm thuần `std::vector<uint8_t> dispatch_request(Broker&, const Request&)` (trong `message`/`session`), không viết thẳng trong vòng recv: Phase 5 dùng lại nguyên hàm này, và test quá tải Ngày 25 gọi nó trực tiếp không cần mạng
-- [ ] `TcpServer` sở hữu `Broker`; ⚠️ khai báo `Broker broker_` **trước** `ThreadPool pool_` (member bị hủy theo thứ tự ngược với khai báo; worker của pool còn đang dùng broker lúc pool join)
-- [ ] ⚠️ Request sai định dạng ở tầng v1 → trả `kBadRequest` và **giữ** connection (khung vẫn hợp lệ). Chỉ lỗi tầng khung (header quá 1 MiB) mới đóng connection như hiện nay
-- [ ] ⚠️ **Đừng log từng message ở mức Info.** `handle_echo` cũ log mỗi frame (`Received frame, size = ...`); với broker, mỗi dòng log tốn `ostringstream` + `localtime_r` + khóa mutex + ghi `stderr`, và sẽ thành nút cổ chai ở Phase 6. Chỉ log: connect/disconnect, lỗi
-- [ ] 🐧 Thử tay: `printf '\x00\x00\x00\x03\x04\x00\x00' | nc -q1 127.0.0.1 8080 | xxd -p` phải ra `0000000100`. Gửi vector `PRODUCE` của Ngày 2 theo cách tương tự
-- [ ] Cập nhật `aether_frame_torture`: scenario "fragmentation" và "coalescing" hiện kiểm tra echo giống hệt; đổi thành gửi `PING` (chia từng byte / dồn 3 cái vào 1 `send`) và kiểm response `kOk` (1 hoặc 3 cái)
-- [ ] 🌿 Commit: `feat: serve broker commands instead of echo`
+- [x] Trong `session.cpp`: `handle_session(std::shared_ptr<FileDescriptor>, Broker&)`: `recv_some` → `FrameDecoder` → `decode_request` → dispatch → `encode_response` → `encode_frame` → `send_all`. `PING`/`PRODUCE`/`FETCH`/`COMMIT` gọi `Broker` và trả response **ngay**. ⚠️ Đặt phần "request → response" vào một hàm thuần `std::vector<uint8_t> dispatch_request(Broker&, const Request&)` (trong `message`/`session`), không viết thẳng trong vòng recv: Phase 5 dùng lại nguyên hàm này, và test quá tải Ngày 25 gọi nó trực tiếp không cần mạng
+- [x] `TcpServer` sở hữu `Broker`; ⚠️ khai báo `Broker broker_` **trước** `ThreadPool pool_` (member bị hủy theo thứ tự ngược với khai báo; worker của pool còn đang dùng broker lúc pool join)
+- [x] ⚠️ Request sai định dạng ở tầng v1 → trả `kBadRequest` và **giữ** connection (khung vẫn hợp lệ). Chỉ lỗi tầng khung (header quá 1 MiB) mới đóng connection như hiện nay
+- [x] ⚠️ **Đừng log từng message ở mức Info.** `handle_echo` cũ log mỗi frame (`Received frame, size = ...`); với broker, mỗi dòng log tốn `ostringstream` + `localtime_r` + khóa mutex + ghi `stderr`, và sẽ thành nút cổ chai ở Phase 6. Chỉ log: connect/disconnect, lỗi
+- [x] 🐧 Thử tay: `printf '\x00\x00\x00\x03\x04\x00\x00' | nc -q1 127.0.0.1 8080 | xxd -p` phải ra `0000000100`. Gửi vector `PRODUCE` của Ngày 2 theo cách tương tự
+- [x] Cập nhật `aether_frame_torture`: scenario "fragmentation" và "coalescing" hiện kiểm tra echo giống hệt; đổi thành gửi `PING` (chia từng byte / dồn 3 cái vào 1 `send`) và kiểm response `kOk` (1 hoặc 3 cái)
+- [x] 🌿 Commit: `feat: serve broker commands instead of echo`
 
 **Xong khi:** `nc` + `xxd -p` nhận đúng `0000000100` cho `PING` và `PRODUCE`; torture test vẫn PASS.
 

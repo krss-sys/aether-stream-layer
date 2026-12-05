@@ -96,6 +96,7 @@ FileDescriptor TcpServer::accept_one(std::string& peer_ip, uint16_t& peer_port) 
 
 void TcpServer::run() {
     listen_start();
+    broker_.start();
     while (!aether::g_stop.load()) {
         struct pollfd pfd;
         pfd.fd = listen_fd_.get();
@@ -108,7 +109,8 @@ void TcpServer::run() {
             if (errno == EINTR) {
                 continue;
             }
-            Logger::log(Logger::Level::Error, std::string("poll failed: ") + std::system_category().message(errno));
+            Logger::log(Logger::Level::Error,
+                        std::string("poll failed: ") + std::system_category().message(errno));
             throw std::runtime_error("poll failed");
         }
         if (ready == 0) {
@@ -132,8 +134,9 @@ void TcpServer::run() {
                                                  std::to_string(client_port));
 
             auto conn_ptr = std::make_shared<FileDescriptor>(std::move(client_fd));
-            pool_.submit([conn_ptr]() { handle_echo(conn_ptr); });
+            pool_.submit([conn_ptr, this]() { handle_session(conn_ptr, broker_); });
         }
     }
+    broker_.stop();
 }
 }  // namespace aether

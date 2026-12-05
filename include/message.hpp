@@ -44,4 +44,9 @@ class BodyReader {
     std::span<const uint8_t> data_;
     size_t pos_ = 0;
 };
+
+void append_u16_be(std::vector<uint8_t>& out, uint16_t value);
+void append_u32_be(std::vector<uint8_t>& out, uint32_t value);
+void append_u64_be(std::vector<uint8_t>& out, uint64_t value);
+void append_bytes(std::vector<uint8_t>& out, std::span<const uint8_t> bytes);
 }  // namespace aether
