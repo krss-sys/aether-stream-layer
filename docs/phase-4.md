@@ -124,4 +124,27 @@
 
 ---
 
+## 📅 Day 8 — Serve broker commands over the network
+
+**What was done:**
+- `session.cpp`: replaced `handle_echo` with `handle_session` (recv → FrameDecoder → decode_request → dispatch_request → encode_response → encode_frame → send_all). Extracted pure `dispatch_request(Broker&, const Request&) -> std::vector<uint8_t>` for reuse in Phase 5 and direct testing on Day 25.
+- `message.hpp/cpp`: made `append_u16_be`/`append_u32_be`/`append_u64_be`/`append_bytes` public (were `static` in `message.cpp`).
+- `tcp_server.hpp/cpp`: added `Broker broker_` before `ThreadPool pool_`; `run()` calls `broker_.start()`/`broker_.stop()`; submits `handle_session(conn_ptr, broker_)`.
+- Bad v1 request → `kBadRequest`, connection kept. Bad frame (header > 1 MiB) → connection closed.
+- Removed per-frame Info logging.
+- `aether_frame_torture`: coalescing/fragmentation now send PING and check `kOk` (3 and 1 responses).
+
+**Decisions:**
+- **D17 — `dispatch_request` is a pure function.** No socket, no I/O. Phase 5 reuses it; Day 25 tests call it directly without a network.
+- **D18 — `append_*` helpers are public in `message.hpp`.** They are general big-endian byte writers, used by both `message.cpp` and `session.cpp`.
+
+**Verification:**
+- `printf '\x00\x00\x00\x03\x04\x00\x00' | nc -q1 127.0.0.1 8080 | xxd -p` → `0000000100` (PING).
+- PRODUCE vector → `0000000100`.
+- `./build/aether_frame_torture` → `[ALL PASS]`.
+
+--
+
+
+
 ## 📅 Day N — *(next entry when there is something to document)*
