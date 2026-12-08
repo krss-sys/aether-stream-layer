@@ -234,12 +234,12 @@ cmake -B build-tsan -DAETHER_SANITIZE=thread && cmake --build build-tsan -j && c
 
 **Hôm nay làm gì:** `aether_cli` có lệnh con, và có một script e2e mà CI chạy. **Mục tiêu:** demo 2 terminal chạy được, và README chỉ chứa lệnh đã được CI chạy. **Tại sao:** README là thứ lệch nhanh nhất; buộc nó vào một script chạy được.
 
-- [ ] `aether_cli [--host H] [--port P] <lệnh>`: `ping`, `produce <topic> <msg>`, `fetch <topic> <group> [max]`, `commit <topic> <group> <offset>`. Host mặc định `127.0.0.1`, port mặc định `config::kDefaultPort`. Thêm `AetherClient::call(...)` gói request + đọc response
-- [ ] `aether_server` nhận `argv[1]` là port (tạm thời, flags đầy đủ ở Ngày 31) để e2e chạy cổng tùy ý
-- [ ] `tests/e2e/quickstart.sh <build-dir>`: chọn cổng ngẫu nhiên (`$((20000 + RANDOM % 20000))`), chạy server nền với `trap 'kill $SRV' EXIT`, đợi cổng mở bằng vòng `nc -z` tối đa 5 giây (không `sleep` mù), rồi chạy đúng các lệnh của README. ⚠️ ACK đến trước khi worker ghi vào log (điều (h) ở Ngày 3), nên **sau `produce` đừng `fetch` một phát rồi so ngay**: viết hàm `fetch_until <số message> <hạn 3 giây>` lặp lại `fetch` tới khi đủ, nếu không e2e sẽ lúc xanh lúc đỏ. Trình tự: produce 3 message → fetch (3 message đúng thứ tự) → commit 3 → fetch (rỗng) → produce thêm 1 → fetch (message mới). So bằng `diff <(...) <(printf ...)`; lệch thì thoát mã ≠ 0
-- [ ] 🐧 Nếu chạy tay thấy "Address already in use": `ss -ltnp | grep 8080`; script dùng cổng ngẫu nhiên nên CI không đụng nhau
-- [ ] Thêm bước chạy `tests/e2e/quickstart.sh build` vào CI (job Release)
-- [ ] 🌿 Commit: `test: add e2e quickstart script and broker CLI`
+- [x] `aether_cli [--host H] [--port P] <lệnh>`: `ping`, `produce <topic> <msg>`, `fetch <topic> <group> [max]`, `commit <topic> <group> <offset>`. Host mặc định `127.0.0.1`, port mặc định `config::kDefaultPort`. Thêm `AetherClient::call(...)` gói request + đọc response
+- [x] `aether_server` nhận `argv[1]` là port (tạm thời, flags đầy đủ ở Ngày 31) để e2e chạy cổng tùy ý
+- [x] `tests/e2e/quickstart.sh <build-dir>`: chọn cổng ngẫu nhiên (`$((20000 + RANDOM % 20000))`), chạy server nền với `trap 'kill $SRV' EXIT`, đợi cổng mở bằng vòng `nc -z` tối đa 5 giây (không `sleep` mù), rồi chạy đúng các lệnh của README. ⚠️ ACK đến trước khi worker ghi vào log (điều (h) ở Ngày 3), nên **sau `produce` đừng `fetch` một phát rồi so ngay**: viết hàm `fetch_until <số message> <hạn 3 giây>` lặp lại `fetch` tới khi đủ, nếu không e2e sẽ lúc xanh lúc đỏ. Trình tự: produce 3 message → fetch (3 message đúng thứ tự) → commit 3 → fetch (rỗng) → produce thêm 1 → fetch (message mới). So bằng `diff <(...) <(printf ...)`; lệch thì thoát mã ≠ 0
+- [x] 🐧 Nếu chạy tay thấy "Address already in use": `ss -ltnp | grep 8080`; script dùng cổng ngẫu nhiên nên CI không đụng nhau
+- [x] Thêm bước chạy `tests/e2e/quickstart.sh build` vào CI (job Release)
+- [x] 🌿 Commit: `test: add e2e quickstart script and broker CLI`
 
 **Xong khi:** chạy script xanh; bạn chạy được demo bằng tay ở 2 terminal.
 

@@ -145,6 +145,22 @@
 
 --
 
+## 📅 Day 9 — CLI and e2e quickstart
 
+**What was done:**
+- `aether_server` accepts port from `argv[1]`.
+- `AetherClient::call(const Request&) -> std::optional<Response>`: encode_request → send_frame → recv_frame → decode_response.
+- `aether_cli`: subcommands `ping`, `produce`, `fetch`, `commit`, with `--host`/`--port`.
+- `tests/e2e/quickstart.sh`: starts server on a random port, waits with `nc -z`, runs produce/fetch/commit, uses `fetch_until` to handle ACK-before-visible (rule (h)).
+- CI Release job runs the script (`ci: run e2e quickstart on Release`).
+
+**Decisions:**
+- **D19 — e2e waits via `fetch_until`, not fixed sleep.** ACK precedes log visibility (D7), so the script polls up to ~3s instead of sleeping.
+
+**Verification:**
+- `./tests/e2e/quickstart.sh build` → `E2E OK`.
+- Manual: `ping` → `OK`, `produce t hello` → `OK`, `fetch t g 10` → `hello`, `commit t g 1` → `OK`.
+
+---
 
 ## 📅 Day N — *(next entry when there is something to document)*
