@@ -4,8 +4,11 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-#include "file_descriptor.hpp"
+#include <optional>
+
 #include "config.hpp"
+#include "file_descriptor.hpp"
+#include "message.hpp"
 #include "net_io.hpp"
 
 namespace aether {
@@ -92,6 +95,16 @@ std::optional<std::vector<uint8_t>> AetherClient::recv_frame() {
     }
 
     return payload;
+}
+
+std::optional<Response> AetherClient::call(const Request& req) {
+    auto request_bytes = encode_request(req);
+    if (!send_frame(request_bytes)) return std::nullopt;
+
+    auto response_bytes = recv_frame();
+    if (!response_bytes.has_value()) return std::nullopt;
+
+    return decode_response(*response_bytes);
 }
 
 }  // namespace aether

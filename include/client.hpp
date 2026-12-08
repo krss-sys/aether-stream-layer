@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "file_descriptor.hpp"
+#include "message.hpp"
 
 namespace aether {
 
@@ -33,5 +34,7 @@ class AetherClient {
     bool send_frame(std::span<const uint8_t> frame_data);
 
     std::optional<std::vector<uint8_t>> recv_frame();
+
+    std::optional<Response> call(const Request& req);
 };
 }  // namespace aether

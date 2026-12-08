@@ -42,7 +42,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake g++ ninja-build
+          sudo apt-get install -y cmake g++ ninja-build netcat-openbsd
 
       - name: Fix ASLR for TSan
         if: matrix.sanitize == 'thread'
@@ -63,3 +63,7 @@ jobs:
 
       - name: Run tests
         run: ctest --test-dir build --output-on-failure --timeout 120
+
+      - name: Run e2e quickstart
+        if: matrix.name == 'Release'
+        run: ./tests/e2e/quickstart.sh build
