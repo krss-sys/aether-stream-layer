@@ -82,6 +82,13 @@ std::vector<uint8_t> dispatch_request(Broker& broker, const Request& req) {
             if (!reader.read_u32(max_msgs)) {
                 return encode_response(StatusCode::kBadRequest, {});
             }
+            if (max_msgs == 0) {
+                return encode_response(StatusCode::kBadRequest, {});
+            }
+            if (max_msgs > config::kMaxFetchMessages) {
+                max_msgs = config::kMaxFetchMessages;
+            }
+
             FetchResult r = broker.fetch(req.topic, group, max_msgs);
 
             std::vector<uint8_t> body;

@@ -46,8 +46,15 @@ FetchResult Broker::fetch(const std::string& topic, const std::string& group, si
         return FetchResult{};
     }
 
+    if (max_msgs > config::kMaxFetchMessages) {
+        max_msgs = config::kMaxFetchMessages;
+    }
+
     uint64_t from = offsets_.get(topic, group);
-    ReadResult r = log->read(from, max_msgs, config::kMaxFrameSize);
+    std::size_t overhead = 13 + 4 * max_msgs;
+    std::size_t max_bytes = (overhead < config::kMaxFrameSize) ? config::kMaxFrameSize - overhead
+                                                               : config::kMaxFrameSize / 2;
+    ReadResult r = log->read(from, max_msgs, max_bytes);
 
     FetchResult result;
     result.first_offset = r.first_offset;

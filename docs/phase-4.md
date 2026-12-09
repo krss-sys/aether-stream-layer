@@ -1,6 +1,6 @@
 # 🧠 Phase 4: Broker Core & Protocol v1
 
-> **Status:** 🚧 in progress · **Roadmap:** `plan/ROADMAP.vi.md` (Day numbers refer to the Phase 4–7 roadmap, not to `phase-1..3.md`)
+> **Status:** 🏁 tagged v0.4.0 · **Roadmap:** `plan/ROADMAP.vi.md` (Day numbers refer to the Phase 4–7 roadmap, not to `phase-1..3.md`)
 
 ---
 
@@ -57,7 +57,9 @@
 - **D10 — `kIngestCapacity` is defined on Day 6**, not Day 2; it is a broker constant, not a protocol constant.
 
 **Verification:**
-- *(to be filled when the codec and tests are done)*
+- `./build/aether_tests --gtest_filter='MessageCodec.*'` → green.
+- ASan with fuzz-lite → green.
+- `decode_request`/`decode_response` return `nullopt` on garbage, never throw.
 
 ---
 
@@ -162,5 +164,44 @@
 - Manual: `ping` → `OK`, `produce t hello` → `OK`, `fetch t g 10` → `hello`, `commit t g 1` → `OK`.
 
 ---
+
+## 🏁 Phase 4 Summary
+
+**Message journey:**
+
+```mermaid
+flowchart LR
+    P["Producer"] -->|"PRODUCE"| S["session<br/>(ThreadPool worker)"]
+    S -->|"try_push (full → kBusy)"| Q[("IngestQueue<br/>kIngestCapacity")]
+    S -.->|"ACK immediately"| P
+    Q --> W["BrokerWorker<br/>(jthread)"]
+    W -->|append| L[("TopicLog<br/>deque + offsets")]
+    C["Consumer"] -->|"FETCH (topic, group)"| S
+    S -->|read| L
+    C -->|"COMMIT offset"| S
+    S --> T[("OffsetTracker<br/>(topic, group) → offset")]
+```
+
+**Key decisions:**
+- **D5** — `kOk` on `PRODUCE` = accepted into memory, not stored on disk.
+- **D7** — ACK precedes visibility; consumers poll, tests use bounded waits.
+- **D11** — `OffsetTracker` does not persist; a restart loses offsets.
+
+**What is not in Phase 4 (deliberately):**
+- `epoll` event loop — Phase 5.
+- Bounded `TopicLog` retention (eviction) — Phase 6.
+- Full CLI flags, graceful shutdown, packaging — Phase 7.
+- No benchmarks yet; numbers land in Phase 6 with commit hashes.
+
+**Test surface at tag `v0.4.0`:**
+- GoogleTest (`<57>` tests): message codec, TopicLog, OffsetTracker, ThreadSafeQueue, Broker.
+  - Counted with: `./build/aether_tests --gtest_list_tests | grep -c '^  '`
+- Torture: coalescing, fragmentation, malicious frame.
+- e2e: `tests/e2e/quickstart.sh`.
+- Sanitizers: ASan, TSan, UBSan green.
+
+**Fixes during wrap-up (Day 10):**
+- FETCH `max_msgs` was not clamped to `kMaxFetchMessages` and `0` was not rejected. Fixed in `dispatch_request`: `0` → `kBadRequest`, `>1000` → clamp.
+- FETCH response could exceed 1 MiB when the log had many large messages, causing `encode_frame` to throw and the connection to close (and the group to get stuck on retry). Fixed in `Broker::fetch`: `max_bytes = kMaxFrameSize - 13 - 4 * max_msgs`.
 
 ## 📅 Day N — *(next entry when there is something to document)*
