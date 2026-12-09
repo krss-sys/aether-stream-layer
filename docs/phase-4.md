@@ -200,4 +200,8 @@ flowchart LR
 - e2e: `tests/e2e/quickstart.sh`.
 - Sanitizers: ASan, TSan, UBSan green.
 
+**Fixes during wrap-up (Day 10):**
+- FETCH `max_msgs` was not clamped to `kMaxFetchMessages` and `0` was not rejected. Fixed in `dispatch_request`: `0` → `kBadRequest`, `>1000` → clamp.
+- FETCH response could exceed 1 MiB when the log had many large messages, causing `encode_frame` to throw and the connection to close (and the group to get stuck on retry). Fixed in `Broker::fetch`: `max_bytes = kMaxFrameSize - 13 - 4 * max_msgs`.
+
 ## 📅 Day N — *(next entry when there is something to document)*
