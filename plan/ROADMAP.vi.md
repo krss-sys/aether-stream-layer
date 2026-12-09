@@ -249,11 +249,11 @@ cmake -B build-tsan -DAETHER_SANITIZE=thread && cmake --build build-tsan -j && c
 
 **Hôm nay làm gì:** kiểm tra, ghi lại phase, đối chiếu roadmap, gắn tag. **Mục tiêu:** repo ở trạng thái "có thể dừng tại đây". **Tại sao:** đây là ngày đồng bộ; làm đủ nhưng gọn (≤ 1 buổi). Phần còn lại của ngày là **buffer**: việc dở ở Ngày 1–9 làm ở đây, đừng nén các ngày trước.
 
-- [ ] 3 build sanitizer (ASan, TSan, UBSan) + `ctest` + e2e đều xanh
-- [ ] 📝 `docs/phase-4.md` (≤ 80 dòng): sơ đồ hành trình một message (Mermaid), 3 quyết định chính, và **những gì chưa có** (epoll, giới hạn log). Chỉ nêu số liệu nếu kèm cách đo
-- [ ] 📝 README: cập nhật "Where the project stands", bảng roadmap, quick start (trỏ tới `tests/e2e/quickstart.sh`); `check_docs.sh` xanh
-- [ ] **Đồng bộ roadmap:** đọc Phase 5 bên dưới, đối chiếu với tên file/hàm thật vừa tạo; sửa `plan/ROADMAP.vi.md` nếu lệch; ghi vào bảng "Nhật ký lệch"
-- [ ] 🌿 Merge, `git tag -a v0.4.0 -m "phase 4: broker core"`, `git push --tags`
+- [x] 3 build sanitizer (ASan, TSan, UBSan) + `ctest` + e2e đều xanh
+- [x] 📝 `docs/phase-4.md` (≤ 80 dòng): sơ đồ hành trình một message (Mermaid), 3 quyết định chính, và **những gì chưa có** (epoll, giới hạn log). Chỉ nêu số liệu nếu kèm cách đo
+- [x] 📝 README: cập nhật "Where the project stands", bảng roadmap, quick start (trỏ tới `tests/e2e/quickstart.sh`); `check_docs.sh` xanh
+- [x] **Đồng bộ roadmap:** đọc Phase 5 bên dưới, đối chiếu với tên file/hàm thật vừa tạo; sửa `plan/ROADMAP.vi.md` nếu lệch; ghi vào bảng "Nhật ký lệch"
+- [x] 🌿 Merge, `git tag -a v0.4.0 -m "phase 4: broker core"`, `git push --tags`
 
 **Xong khi:** CI xanh trên `main`, tag `v0.4.0` có trên GitHub.
 
@@ -263,9 +263,9 @@ cmake -B build-tsan -DAETHER_SANITIZE=thread && cmake --build build-tsan -j && c
 
 **Sau phase 4 bạn có:** một broker in-memory chạy được từ đầu đến cuối: giao thức v1 có đặc tả và test vector, `TopicLog` + `OffsetTracker` + hàng đợi ingest có giới hạn, CLI, e2e script, và bộ kiểm tra tài liệu trong CI.
 
-- [ ] Demo 2 terminal chạy được (produce 3 → fetch 3 → commit → fetch rỗng)
-- [ ] `check_docs.sh` + e2e nằm trong CI
-- [ ] Tag `v0.4.0`
+- [x] Demo 2 terminal chạy được (produce 3 → fetch 3 → commit → fetch rỗng)
+- [x] `check_docs.sh` + e2e nằm trong CI
+- [x] Tag `v0.4.0`
 
 **Tự kiểm tra (trả lời bằng lời của mình):**
 
