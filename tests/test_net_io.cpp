@@ -14,9 +14,9 @@ TEST(NetIoTest, RecvExactFragmentedStream) {
     char recv_buf[8] = {0};
 
     std::thread sender([&sv]() {
-        write(sv[1], "ABC", 3);
+        ASSERT_EQ(write(sv[1], "ABC", 3), 3);
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
-        write(sv[1], "DEFGH", 5);
+        ASSERT_EQ(write(sv[1], "DEFGH", 5), 5);
         close(sv[1]);
     });
 
