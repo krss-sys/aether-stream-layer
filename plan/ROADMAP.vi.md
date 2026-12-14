@@ -295,11 +295,11 @@ cmake -B build-tsan -DAETHER_SANITIZE=thread && cmake --build build-tsan -j && c
 
 **Hôm nay làm gì:** tái hiện giới hạn của mô hình blocking, rồi viết một chương trình `epoll` đồ chơi **ngoài repo** để học. **Mục tiêu:** hiểu _vì sao_ phải đổi, và nắm hành vi level-triggered. **Tại sao:** với broker, vấn đề nặng hơn echo: một consumer rảnh cũng chiếm một worker.
 
-- [ ] 🐧 Chạy server Phase 4, mở 8 connection rảnh: `for i in $(seq 8); do nc 127.0.0.1 8080 & done`, rồi `aether_cli ping`: lệnh treo (9 client > 8 worker). `kill %1 %2 ...` giải phóng chúng thì `ping` chạy tiếp
-- [ ] 🐧 Đọc `man 7 epoll`, `man 2 epoll_ctl`, `man 2 epoll_wait`, `man 2 accept4`
-- [ ] Viết `~/scratch/epoll_echo.cpp` (**không commit**, khoảng 60 dòng): `socket` non-blocking, `epoll_create1`, accept, echo. Thử 3 hiện tượng và ghi lại bằng lời mình: (1) không đọc hết dữ liệu thì `epoll_wait` cứ trả về tiếp (level-triggered); (2) đăng ký `EPOLLOUT` vĩnh viễn thì vòng lặp quay 100% CPU vì socket gần như luôn "ghi được"; (3) `recv` trả 0 = peer đóng
-- [ ] 📝 `docs/phase-5.md` (Quyết định; tạo file ngay hôm nay): chọn **level-triggered** (đơn giản, khó mất sự kiện), **một reactor thread**, xử lý lệnh broker **ngay trong reactor** (thao tác trong RAM, O(1) hoặc O(max_msgs)); riêng `PRODUCE` vẫn qua hàng đợi ingest. Ghi lý do không chọn edge-triggered
-- [ ] 🌿 Commit: `docs: record event loop design decisions`
+- [x] 🐧 Chạy server Phase 4, mở 8 connection rảnh: `for i in $(seq 8); do nc 127.0.0.1 8080 & done`, rồi `aether_cli ping`: lệnh treo (9 client > 8 worker). `kill %1 %2 ...` giải phóng chúng thì `ping` chạy tiếp
+- [x] 🐧 Đọc `man 7 epoll`, `man 2 epoll_ctl`, `man 2 epoll_wait`, `man 2 accept4`
+- [x] Viết `~/scratch/epoll_echo.cpp` (**không commit**, khoảng 60 dòng): `socket` non-blocking, `epoll_create1`, accept, echo. Thử 3 hiện tượng và ghi lại bằng lời mình: (1) không đọc hết dữ liệu thì `epoll_wait` cứ trả về tiếp (level-triggered); (2) đăng ký `EPOLLOUT` vĩnh viễn thì vòng lặp quay 100% CPU vì socket gần như luôn "ghi được"; (3) `recv` trả 0 = peer đóng
+- [x] 📝 `docs/phase-5.md` (Quyết định; tạo file ngay hôm nay): chọn **level-triggered** (đơn giản, khó mất sự kiện), **một reactor thread**, xử lý lệnh broker **ngay trong reactor** (thao tác trong RAM, O(1) hoặc O(max_msgs)); riêng `PRODUCE` vẫn qua hàng đợi ingest. Ghi lý do không chọn edge-triggered
+- [x] 🌿 Commit: `docs: record event loop design decisions`
 
 **Xong khi:** bạn giải thích được vì sao chỉ đăng ký `EPOLLOUT` khi còn dữ liệu chờ gửi.
 
