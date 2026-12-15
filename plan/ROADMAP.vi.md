@@ -309,12 +309,12 @@ cmake -B build-tsan -DAETHER_SANITIZE=thread && cmake --build build-tsan -j && c
 
 **Hôm nay làm gì:** viết lớp `Epoll` mỏng. **Mục tiêu:** không còn `epoll_ctl` thô rải rác. **Tại sao:** cùng lý do bạn đã làm `FileDescriptor`: tài nguyên có chủ sở hữu rõ ràng.
 
-- [ ] `include/epoll.hpp` + `src/epoll.cpp`: giữ một `FileDescriptor` (tạo bằng `epoll_create1(EPOLL_CLOEXEC)`); `bool add(int fd, uint32_t events, uint64_t id)`, `bool mod(...)`, `bool del(int fd)`, `int wait(std::vector<epoll_event>& out, int timeout_ms)`
-- [ ] `add/mod/del` trả `bool` thay vì ném (lỗi của một connection, ví dụ `ENOMEM`, không được làm sập cả server); `wait` gặp `EINTR` thì trả 0 sự kiện
-- [ ] ⚠️ Dùng `epoll_event.data.u64` chứa **id connection** (số tăng dần), không chứa con trỏ hay fd thô. Lý do sẽ rõ ở Ngày 16
-- [ ] Thêm `bool set_nonblocking(int fd)` vào `net_io` (`fcntl` `F_GETFL`/`F_SETFL`)
-- [ ] 🧪 `tests/test_epoll.cpp` bằng `pipe2`/`socketpair`: chưa ghi → `wait` timeout trả 0; ghi 1 byte → `EPOLLIN`; `del` rồi ghi tiếp → không có sự kiện; đóng đầu kia → `EPOLLHUP`/`EPOLLIN` với `recv==0`
-- [ ] 🌿 Commit: `feat: add RAII epoll wrapper`
+- [x] `include/epoll.hpp` + `src/epoll.cpp`: giữ một `FileDescriptor` (tạo bằng `epoll_create1(EPOLL_CLOEXEC)`); `bool add(int fd, uint32_t events, uint64_t id)`, `bool mod(...)`, `bool del(int fd)`, `int wait(std::vector<epoll_event>& out, int timeout_ms)`
+- [x] `add/mod/del` trả `bool` thay vì ném (lỗi của một connection, ví dụ `ENOMEM`, không được làm sập cả server); `wait` gặp `EINTR` thì trả 0 sự kiện
+- [x] ⚠️ Dùng `epoll_event.data.u64` chứa **id connection** (số tăng dần), không chứa con trỏ hay fd thô. Lý do sẽ rõ ở Ngày 16
+- [x] Thêm `bool set_nonblocking(int fd)` vào `net_io` (`fcntl` `F_GETFL`/`F_SETFL`)
+- [x] 🧪 `tests/test_epoll.cpp` bằng `pipe2`/`socketpair`: chưa ghi → `wait` timeout trả 0; ghi 1 byte → `EPOLLIN`; `del` rồi ghi tiếp → không có sự kiện; đóng đầu kia → `EPOLLHUP`/`EPOLLIN` với `recv==0`
+- [x] 🌿 Commit: `feat: add RAII epoll wrapper`
 
 **Xong khi:** test xanh dưới ASan và TSan; bạn giải thích được vì sao hàm `add` không ném.
 

@@ -1,5 +1,6 @@
 #include "net_io.hpp"
 
+#include <fcntl.h>
 #include <sys/socket.h>
 
 #include <cerrno>
@@ -76,5 +77,16 @@ bool recv_exact(int fd, void* buf, size_t n) {
     }
     if (aether::g_stop.load()) return false;
     return n_left == 0;
+}
+
+bool set_nonblocking(int fd) {
+    int flags = fcntl(fd, F_GETFL, 0);
+    if (flags < 0) {
+        return false;
+    }
+    if (fcntl(fd, F_SETFL, flags | O_NONBLOCK) < 0) {
+        return false;
+    }
+    return true;
 }
 }  // namespace aether
