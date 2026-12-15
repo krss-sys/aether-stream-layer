@@ -23,3 +23,22 @@
 
 ---
 
+## 📅 Day 12 — Epoll RAII wrapper
+
+**What was done:**
+- Added `include/epoll.hpp` + `src/epoll.cpp`: `Epoll` class holding a `FileDescriptor` (from `epoll_create1(EPOLL_CLOEXEC)`), with `add`/`mod`/`del` (return `bool`) and `wait` (returns event count; `EINTR` → 0).
+- `epoll_event.data.u64` carries the connection `id`, not a pointer or raw fd.
+- Added `bool set_nonblocking(int fd)` to `net_io` (`fcntl(F_GETFL)` + `F_SETFL | O_NONBLOCK`).
+- Added `tests/test_epoll.cpp`: timeout → 0, data → `EPOLLIN`, `del` stops events, peer close → `EPOLLIN|EPOLLHUP` with `recv == 0`.
+
+**Decisions:**
+- **D24 — `add`/`mod`/`del` return `bool`, never throw.** A failure is a single connection's problem (`ENOMEM`, bad fd), not a reason to take the server down. The caller closes that connection and continues.
+
+**Verification:**
+- `./build/aether_tests --gtest_filter='Epoll.*'` → green.
+- ASan and TSan → green.
+
+---
+
+
+
