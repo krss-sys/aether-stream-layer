@@ -324,11 +324,11 @@ cmake -B build-tsan -DAETHER_SANITIZE=thread && cmake --build build-tsan -j && c
 
 **Hôm nay làm gì:** listen socket non-blocking, accept theo vòng. **Mục tiêu:** một sự kiện `EPOLLIN` trên listen fd xử lý hết các connection đang chờ. **Tại sao:** nhiều connection đến cùng lúc; mỗi lần `epoll_wait` chỉ accept một cái thì chậm vô ích.
 
-- [ ] Listen socket: `socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0)`. Accept bằng `accept4(..., SOCK_NONBLOCK | SOCK_CLOEXEC)` lặp tới khi `EAGAIN`; `EINTR`/`ECONNABORTED` thì thử tiếp
-- [ ] `setsockopt(TCP_NODELAY)` trên socket vừa accept (request-response nhỏ, không muốn Nagle chờ). Số đo tác dụng ở Ngày 23
-- [ ] ⚠️ **`EMFILE`** (hết fd): vòng `sleep 100ms` của code cũ sẽ đóng băng toàn bộ reactor. Dùng thủ thuật fd dự phòng: giữ sẵn 1 fd mở `/dev/null`; khi `EMFILE` → đóng fd dự phòng, `accept` rồi đóng ngay connection đó (để kernel dọn hàng đợi), mở lại fd dự phòng; log mức Warn (giới hạn tần suất log)
-- [ ] 🧪 Kiểm tra bằng test dùng `setrlimit(RLIMIT_NOFILE)` thấp trong một tiến trình con (hoặc test thủ công bằng `ulimit -n 32`), chứng minh server vẫn phản hồi sau khi bị `EMFILE`
-- [ ] 🌿 Commit: `feat: non-blocking accept loop with EMFILE handling`
+- [x] Listen socket: `socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0)`. Accept bằng `accept4(..., SOCK_NONBLOCK | SOCK_CLOEXEC)` lặp tới khi `EAGAIN`; `EINTR`/`ECONNABORTED` thì thử tiếp
+- [x] `setsockopt(TCP_NODELAY)` trên socket vừa accept (request-response nhỏ, không muốn Nagle chờ). Số đo tác dụng ở Ngày 23
+- [x] ⚠️ **`EMFILE`** (hết fd): vòng `sleep 100ms` của code cũ sẽ đóng băng toàn bộ reactor. Dùng thủ thuật fd dự phòng: giữ sẵn 1 fd mở `/dev/null`; khi `EMFILE` → đóng fd dự phòng, `accept` rồi đóng ngay connection đó (để kernel dọn hàng đợi), mở lại fd dự phòng; log mức Warn (giới hạn tần suất log)
+- [x] 🧪 Kiểm tra bằng test dùng `setrlimit(RLIMIT_NOFILE)` thấp trong một tiến trình con (hoặc test thủ công bằng `ulimit -n 32`), chứng minh server vẫn phản hồi sau khi bị `EMFILE`
+- [x] 🌿 Commit: `feat: non-blocking accept loop with EMFILE handling`
 
 **Xong khi:** mở 50 connection cùng lúc, tất cả được accept trong một vòng lặp, và server không treo khi hết fd.
 
@@ -368,6 +368,8 @@ cmake -B build-tsan -DAETHER_SANITIZE=thread && cmake --build build-tsan -j && c
 ### Ngày 16 — Vòng lặp sự kiện `EventLoop`
 
 **Hôm nay làm gì:** ráp `Epoll` + accept + `Connection` thành vòng lặp chính, thay `TcpServer::run()` kiểu poll cũ. **Mục tiêu:** server mới chạy được end-to-end với e2e script. **Tại sao:** đây là ngày "ráp", mọi mảnh đã có test riêng nên lỗi sẽ nằm ở chỗ nối.
+
+| L12 | Ngày 13 | Roadmap ghi `accept4(..., SOCK_NONBLOCK)`. Thực tế: `SOCK_CLOEXEC` only (client blocking) — non-blocking client + epoll reactor để Ngày 16, tránh busy loop với `recv_some` blocking. | Đã xử lý (D26) |
 
 - [ ] `include/event_loop.hpp` + `src/event_loop.cpp` (hoặc giữ tên `TcpServer`; chọn một tên, ghi vào `docs/phase-5.md`): `std::unordered_map<uint64_t, std::unique_ptr<Connection>>` theo id; `epoll_wait` timeout 100 ms rồi kiểm `g_stop` (độ trễ tắt ≤ 100 ms, chấp nhận được)
 - [ ] ⚠️ **Đóng connection giữa lượt sự kiện:** một lượt `epoll_wait` có thể trả nhiều sự kiện. Nếu xử lý sự kiện A làm đóng fd 7, rồi sự kiện B accept connection mới cũng nhận fd 7 (fd được tái sử dụng), thì sự kiện cũ còn lại trong lượt có thể áp nhầm vào connection mới. Vì vậy tra connection bằng **id** (từ `data.u64`); id không còn thì bỏ qua sự kiện. Không bao giờ giữ con trỏ thô tới `Connection` đã có thể bị xóa
