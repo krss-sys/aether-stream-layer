@@ -1,7 +1,9 @@
 #include "tcp_server.hpp"
 
 #include <arpa/inet.h>
+#include <fcntl.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <poll.h>
 #include <sys/poll.h>
 #include <sys/socket.h>
@@ -38,7 +40,7 @@ void TcpServer::setup_signals() {
 }
 
 void TcpServer::listen_start() {
-    int raw_fd = ::socket(AF_INET, SOCK_STREAM, 0);
+    int raw_fd = ::socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
     if (raw_fd < 0) {
         throw std::system_error(errno, std::generic_category(), "Failed to create socket");
     }
@@ -61,26 +63,33 @@ void TcpServer::listen_start() {
     if (::listen(listen_fd_.get(), SOMAXCONN) < 0) {
         throw std::system_error(errno, std::generic_category(), "Failed to listen on socket");
     }
+
+    int reserve = ::open("/dev/null", O_RDONLY);
+    if (reserve < 0) {
+        throw std::system_error(errno, std::generic_category(), "Failed to open reserve fd");
+    }
+    reserve_fd_ = FileDescriptor(reserve);
 }
 
 FileDescriptor TcpServer::accept_one(std::string& peer_ip, uint16_t& peer_port) {
     sockaddr_in client_addr{};
     socklen_t client_len = sizeof(client_addr);
 
-    int client_fd =
-        ::accept(listen_fd_.get(), reinterpret_cast<sockaddr*>(&client_addr), &client_len);
+    int client_fd = ::accept4(listen_fd_.get(), reinterpret_cast<sockaddr*>(&client_addr),
+                              &client_len, SOCK_CLOEXEC);
     if (client_fd < 0) {
         throw std::system_error(errno, std::generic_category(), "accept failed");
     }
 
     FileDescriptor fd(client_fd);
 
+    int nodelay = 1;
+    ::setsockopt(fd.get(), IPPROTO_TCP, TCP_NODELAY, &nodelay, sizeof(nodelay));
+
     struct timeval tv;
     tv.tv_sec = aether::config::kRecvTimeoutSec;
     tv.tv_usec = 0;
-    if (::setsockopt(fd.get(), SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv)) < 0) {
-        throw std::system_error(errno, std::generic_category(), "Failed to set SO_RCVTIMEO");
-    }
+    ::setsockopt(fd.get(), SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
 
     char ip_str[INET_ADDRSTRLEN];
     if (::inet_ntop(AF_INET, &(client_addr.sin_addr), ip_str, sizeof(ip_str)) != nullptr) {
@@ -117,26 +126,48 @@ void TcpServer::run() {
             continue;
         }
         if (pfd.revents & POLLIN) {
-            std::string client_ip;
-            uint16_t client_port = 0;
-            FileDescriptor client_fd;
-
-            try {
-                client_fd = accept_one(client_ip, client_port);
-            } catch (const std::system_error& e) {
-                Logger::log(Logger::Level::Error, std::string("accept failed: ") + e.what());
-                if (e.code().value() == EMFILE) {
-                    std::this_thread::sleep_for(std::chrono::milliseconds(100));
-                }
-                continue;
-            }
-            Logger::log(Logger::Level::Info, "Accepted connection from " + client_ip + ":" +
-                                                 std::to_string(client_port));
-
-            auto conn_ptr = std::make_shared<FileDescriptor>(std::move(client_fd));
-            pool_.submit([conn_ptr, this]() { handle_session(conn_ptr, broker_); });
+            accept_ready();
         }
     }
     broker_.stop();
+}
+
+void TcpServer::accept_ready() {
+    while (true) {
+        std::string client_ip;
+        uint16_t client_port = 0;
+        FileDescriptor client_fd;
+
+        try {
+            client_fd = accept_one(client_ip, client_port);
+        } catch (const std::system_error& e) {
+            int err = e.code().value();
+            if (err == EAGAIN || err == EWOULDBLOCK) {
+                return;
+            }
+            if (err == EINTR || err == ECONNABORTED) {
+                continue;
+            }
+            if (err == EMFILE) {
+                reserve_fd_.reset();
+                try {
+                    FileDescriptor rejected = accept_one(client_ip, client_port);
+                } catch (const std::system_error& err2) {
+                    (void)err2;
+                }
+                reserve_fd_ = FileDescriptor(::open("/dev/null", O_RDONLY));
+                Logger::log(Logger::Level::Warn, "accept: EMFILE, dropped a pending connection");
+                return;
+            }
+            Logger::log(Logger::Level::Error, std::string("accept failed: ") + e.what());
+            return;
+        }
+
+        Logger::log(Logger::Level::Info,
+                    "Accepted connection from " + client_ip + ":" + std::to_string(client_port));
+
+        auto conn_ptr = std::make_shared<FileDescriptor>(std::move(client_fd));
+        pool_.submit([conn_ptr, this]() { handle_session(conn_ptr, broker_); });
+    }
 }
 }  // namespace aether
