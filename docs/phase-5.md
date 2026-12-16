@@ -40,5 +40,23 @@
 
 ---
 
+## 📅 Day 13 — Non-blocking accept loop with EMFILE handling
+
+**What was done:**
+- `listen_start`: listen socket created with `SOCK_NONBLOCK | SOCK_CLOEXEC`; reserve fd (`/dev/null`) opened.
+- `accept_one`: `accept4(..., SOCK_CLOEXEC)` — **client fd stays blocking** (see decision D26); `TCP_NODELAY` set.
+- `accept_ready()`: loops `accept4` until `EAGAIN`; `EINTR`/`ECONNABORTED` retry; `EMFILE` uses the reserve fd (drop one pending connection, reopen reserve, warn).
+- `run()`: on `POLLIN`, calls `accept_ready()`.
+
+**Decisions:**
+- **D25 — `EMFILE` uses a reserve fd, not `sleep`.** A `sleep` in the reactor would freeze the whole loop. The reserve fd lets the kernel drain the backlog and keeps the server responsive.
+- **D26 — Client fd remains blocking on Day 13.** `recv_some`/`handle_session` are blocking (Phase 2/4); setting the client non-blocking here causes a busy loop on `EAGAIN`. Non-blocking client + epoll reactor is Day 16.
+
+**Verification:**
+- `nc` × 5 + `aether_cli ping` → `OK`.
+- `ulimit -n 32`, 40 `nc`, `pkill nc`, wait, `ping` → `OK`; server logged `EMFILE, dropped a pending connection` and stayed responsive.
+
+---
+
 
 

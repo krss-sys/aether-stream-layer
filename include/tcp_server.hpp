@@ -23,8 +23,11 @@ class TcpServer {
     void setup_signals();
 
    private:
+    void accept_ready();
+
     uint16_t port_;
     FileDescriptor listen_fd_;
+    FileDescriptor reserve_fd_;
     Broker broker_;
     ThreadPool pool_{aether::config::kWorkerCount};
 };
