@@ -7,6 +7,7 @@ namespace aether::config {
 constexpr uint16_t kDefaultPort = 8080;
 constexpr std::size_t kWorkerCount = 8;
 constexpr std::size_t kRecvBufferSize = 4096;
+constexpr std::size_t kReadBudget = static_cast<std::size_t>(64) * 1024;
 constexpr int kRecvTimeoutSec = 1;
 constexpr int kPollTimeoutMs = 500;
 

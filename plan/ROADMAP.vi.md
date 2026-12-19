@@ -338,12 +338,12 @@ cmake -B build-tsan -DAETHER_SANITIZE=thread && cmake --build build-tsan -j && c
 
 **Hôm nay làm gì:** gói trạng thái từng connection (bộ giải khung, bộ đệm ra, mốc thời gian) và xử lý đọc. **Mục tiêu:** đọc dữ liệu rời rạc, chia nhỏ hay dính nhau, mà không bao giờ chặn. **Tại sao:** `FrameDecoder` của bạn vốn đã tăng dần nên dùng lại được nguyên vẹn; đó là phần thưởng của việc tách tầng khung ra từ Phase 2.
 
-- [ ] `include/connection.hpp` + `src/connection.cpp`: `FileDescriptor fd_`, `FrameDecoder decoder_`, `std::vector<uint8_t> out_`, `size_t out_off_`, `time_point last_activity_`, `uint64_t id_`
-- [ ] `on_readable(Broker&)`: lặp `::recv` (non-blocking) tới khi `EAGAIN` **hoặc** hết ngân sách mỗi lượt (ví dụ 64 KiB, để một client ồn ào không độc chiếm vòng lặp); `recv==0` → đánh dấu peer đã đóng; `ECONNRESET` → đóng, log ở mức thấp; còn lại → feed `FrameDecoder`, xử lý các frame bằng chính hàm `dispatch_request` của Ngày 8, đẩy response vào `out_` (điều kiện dừng khi `out_` đầy: Ngày 15)
-- [ ] ⚠️ **Tuyệt đối không gọi `recv_some` trên socket non-blocking.** Hàm này (ghi chú #13 của đợt audit) coi `EAGAIN` là "hết timeout `SO_RCVTIMEO`" và `continue` ngay; trên socket non-blocking `EAGAIN` nghĩa là "chưa có dữ liệu", nên nó sẽ quay vòng 100% CPU. Ghi vào `docs/phase-5.md`: "`recv_some`/`recv_exact` chỉ dùng cho socket blocking (client, tool)" và thêm một dòng chú thích ngay trên hàm trong `net_io.hpp`
-- [ ] `FrameDecoder::has_error()` → đóng connection (đúng như hiện tại)
-- [ ] 🧪 `tests/test_connection.cpp` với `socketpair` đặt non-blocking: frame chia 1 byte một lần; 3 frame dính nhau; header `FF FF FF FF` → đóng; peer đóng giữa chừng; response nằm đúng trong `out_`
-- [ ] 🌿 Commit: `feat: per-connection state and non-blocking read path`
+- [x] `include/connection.hpp` + `src/connection.cpp`: `FileDescriptor fd_`, `FrameDecoder decoder_`, `std::vector<uint8_t> out_`, `size_t out_off_`, `time_point last_activity_`, `uint64_t id_`
+- [x] `on_readable(Broker&)`: lặp `::recv` (non-blocking) tới khi `EAGAIN` **hoặc** hết ngân sách mỗi lượt (ví dụ 64 KiB, để một client ồn ào không độc chiếm vòng lặp); `recv==0` → đánh dấu peer đã đóng; `ECONNRESET` → đóng, log ở mức thấp; còn lại → feed `FrameDecoder`, xử lý các frame bằng chính hàm `dispatch_request` của Ngày 8, đẩy response vào `out_` (điều kiện dừng khi `out_` đầy: Ngày 15)
+- [x] ⚠️ **Tuyệt đối không gọi `recv_some` trên socket non-blocking.** Hàm này (ghi chú #13 của đợt audit) coi `EAGAIN` là "hết timeout `SO_RCVTIMEO`" và `continue` ngay; trên socket non-blocking `EAGAIN` nghĩa là "chưa có dữ liệu", nên nó sẽ quay vòng 100% CPU. Ghi vào `docs/phase-5.md`: "`recv_some`/`recv_exact` chỉ dùng cho socket blocking (client, tool)" và thêm một dòng chú thích ngay trên hàm trong `net_io.hpp`
+- [x] `FrameDecoder::has_error()` → đóng connection (đúng như hiện tại)
+- [x] 🧪 `tests/test_connection.cpp` với `socketpair` đặt non-blocking: frame chia 1 byte một lần; 3 frame dính nhau; header `FF FF FF FF` → đóng; peer đóng giữa chừng; response nằm đúng trong `out_`
+- [x] 🌿 Commit: `feat: per-connection state and non-blocking read path`
 
 **Xong khi:** test xanh; bạn giải thích được vì sao `recv_some` sẽ quay vòng trên socket non-blocking.
 

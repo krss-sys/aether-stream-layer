@@ -58,6 +58,7 @@ add_executable(aether_tests
     tests/test_offset_tracker.cpp
     tests/test_broker.cpp
     tests/test_epoll.cpp
+    tests/test_connection.cpp
 )
 target_link_libraries(aether_tests PRIVATE aether_core GTest::gtest_main)
 gtest_discover_tests(aether_tests)

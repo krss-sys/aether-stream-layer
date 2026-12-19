@@ -58,5 +58,20 @@
 
 ---
 
+## 📅 Day 14 — Connection: state and non-blocking read path
 
+**What was done:**
+- Added `include/connection.hpp` + `src/connection.cpp`: per-connection state (`fd_`, `decoder_`, `out_`, `out_off_`, `last_activity_`, `id_`, `peer_closed_`).
+- `on_readable(Broker&)`: loops `::recv` (non-blocking) until `EAGAIN` or the 64 KiB read budget; `recv == 0` marks peer closed; `ECONNRESET` logs and closes; frames go through `dispatch_request` and `encode_frame`, appended to `out_`.
+- Added `config::kReadBudget = 64 KiB`.
+- Added `tests/test_connection.cpp` (`socketpair` non-blocking): one byte at a time, three coalesced frames, oversized header, peer close.
+
+**Decisions:**
+- **D27 — `recv_some`/`recv_exact` are blocking-only.** On a non-blocking socket `EAGAIN` means "no data yet"; `recv_some` treats it as a timeout and loops, spinning at 100% CPU. `Connection::on_readable` uses `::recv` directly and breaks on `EAGAIN`. A comment in `net_io.hpp` records this.
+
+**Verification:**
+- `./build/aether_tests --gtest_filter='Connection.*'` → green.
+- ASan and TSan → green.
+
+---
 
