@@ -18,17 +18,22 @@ class Connection {
     int fd() const { return fd_.get(); }
 
     void on_readable(Broker& broker);
+    void flush(Broker& broker);
 
     bool want_read() const;
     bool want_write() const;
+    bool closed() const { return peer_closed_ && out_off_ >= out_.size(); }
 
     std::vector<uint8_t>& out_buffer() { return out_; }
+    std::size_t out_size() const { return out_.size() - out_off_; }
 
    private:
+    std::size_t pending_out() const { return out_.size() - out_off_; }
+    void process_frames(Broker& broker);
     FileDescriptor fd_;
     FrameDecoder decoder_;
     std::vector<uint8_t> out_;
-    std::size_t out_off = 0;
+    std::size_t out_off_ = 0;
     uint64_t id_;
     std::chrono::steady_clock::time_point last_activity_;
     bool peer_closed_ = false;

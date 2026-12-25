@@ -353,13 +353,13 @@ cmake -B build-tsan -DAETHER_SANITIZE=thread && cmake --build build-tsan -j && c
 
 **Hôm nay làm gì:** gửi phần response còn lại khi socket đầy, và chặn client không chịu đọc. **Mục tiêu:** bộ nhớ mỗi connection có trần. **Tại sao:** một client gửi nhiều `FETCH` mà không bao giờ đọc response sẽ làm `out_` phình mãi, và server chết vì một client xấu.
 
-- [ ] `flush()`: lặp `::send(..., MSG_NOSIGNAL)` từ `out_off_` tới khi gửi hết hoặc `EAGAIN`; hết sạch thì `out_.clear()` và `out_off_ = 0` (tránh `erase` đầu vector mỗi lần: chính lỗi O(n) bạn sẽ đo ở Ngày 22)
-- [ ] Còn dữ liệu → bật `EPOLLOUT` (`Epoll::mod`); hết → tắt. Đây là cách tránh vòng lặp quay vòng của Ngày 11
-- [ ] **Hai ngưỡng:** khi `out_` vượt `kOutHighWater` (1 MiB) thì **tạm tắt `EPOLLIN`** của connection (ngừng nhận request mới), bật lại khi xuống dưới `kOutLowWater` (256 KiB); trần cứng `kOutHardCap` (4 MiB) → đóng connection (chốt an toàn). Ghi 3 hằng số vào `config.hpp`
-- [ ] ⚠️ **Frame đã giải mã/đệm sẵn khi đang tạm dừng:** `on_readable` chỉ xử lý tiếp các frame trong `FrameDecoder` **khi `out_` còn dưới `kOutHighWater`**; nếu vượt giữa chừng thì dừng, để phần frame còn lại trong decoder. Khi `flush()` làm `out_` xuống dưới `kOutLowWater`, phải **chủ động xử lý tiếp** các frame còn trong decoder (không đợi dữ liệu mới từ socket). Quên bước này thì client đã gửi sẵn nhiều request rồi im lặng chờ response sẽ **treo mãi**, vì socket không còn gì để báo `EPOLLIN`
-- [ ] ⚠️ **Half-close:** client gửi request rồi `shutdown(SHUT_WR)` (nhiều tool làm vậy). `recv==0` không có nghĩa là bỏ response đang chờ: đánh dấu `peer_closed_`, **flush hết `out_` rồi mới đóng**
-- [ ] 🧪 Thêm vào `test_connection.cpp`: đặt `SO_SNDBUF` nhỏ rồi sinh response > vài MiB (nhiều `FETCH`) → `flush()` còn dở, `wants_write()` đúng; đọc từ đầu kia → flush xong; gửi một lèo 5.000 `FETCH` (topic có sẵn message lớn để mỗi response vài chục KiB, đủ vượt ngưỡng) rồi chỉ đọc dần → cuối cùng nhận đủ 5.000 response (không treo, không đóng); vượt `kOutHighWater` → `wants_read()` sai, xuống thấp → đúng; half-close vẫn nhận đủ response
-- [ ] 🌿 Commit: `feat: write path with backpressure and half-close handling`
+- [x] `flush()`: lặp `::send(..., MSG_NOSIGNAL)` từ `out_off_` tới khi gửi hết hoặc `EAGAIN`; hết sạch thì `out_.clear()` và `out_off_ = 0` (tránh `erase` đầu vector mỗi lần: chính lỗi O(n) bạn sẽ đo ở Ngày 22)
+- [x] Còn dữ liệu → bật `EPOLLOUT` (`Epoll::mod`); hết → tắt. Đây là cách tránh vòng lặp quay vòng của Ngày 11
+- [x] **Hai ngưỡng:** khi `out_` vượt `kOutHighWater` (1 MiB) thì **tạm tắt `EPOLLIN`** của connection (ngừng nhận request mới), bật lại khi xuống dưới `kOutLowWater` (256 KiB); trần cứng `kOutHardCap` (4 MiB) → đóng connection (chốt an toàn). Ghi 3 hằng số vào `config.hpp`
+- [x] ⚠️ **Frame đã giải mã/đệm sẵn khi đang tạm dừng:** `on_readable` chỉ xử lý tiếp các frame trong `FrameDecoder` **khi `out_` còn dưới `kOutHighWater`**; nếu vượt giữa chừng thì dừng, để phần frame còn lại trong decoder. Khi `flush()` làm `out_` xuống dưới `kOutLowWater`, phải **chủ động xử lý tiếp** các frame còn trong decoder (không đợi dữ liệu mới từ socket). Quên bước này thì client đã gửi sẵn nhiều request rồi im lặng chờ response sẽ **treo mãi**, vì socket không còn gì để báo `EPOLLIN`
+- [x] ⚠️ **Half-close:** client gửi request rồi `shutdown(SHUT_WR)` (nhiều tool làm vậy). `recv==0` không có nghĩa là bỏ response đang chờ: đánh dấu `peer_closed_`, **flush hết `out_` rồi mới đóng**
+- [x] 🧪 Thêm vào `test_connection.cpp`: đặt `SO_SNDBUF` nhỏ rồi sinh response > vài MiB (nhiều `FETCH`) → `flush()` còn dở, `wants_write()` đúng; đọc từ đầu kia → flush xong; gửi một lèo 5.000 `FETCH` (topic có sẵn message lớn để mỗi response vài chục KiB, đủ vượt ngưỡng) rồi chỉ đọc dần → cuối cùng nhận đủ 5.000 response (không treo, không đóng); vượt `kOutHighWater` → `wants_read()` sai, xuống thấp → đúng; half-close vẫn nhận đủ response
+- [x] 🌿 Commit: `feat: write path with backpressure and half-close handling`
 
 **Xong khi:** test xanh; bạn giải thích được vì sao có hai ngưỡng thay vì một.
 
