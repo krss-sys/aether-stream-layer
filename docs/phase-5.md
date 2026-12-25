@@ -75,3 +75,26 @@
 
 ---
 
+## 📅 Day 15 — Write path, backpressure, half-close
+
+**What was done:**
+- `Connection::flush(Broker&)`: loops `::send(..., MSG_NOSIGNAL)` from `out_off_` until done or `EAGAIN`; clears `out_` and resets `out_off_` when drained; after draining, if `pending_out() < kOutLowWater`, calls `process_frames` to resume frames left in the decoder.
+- `process_frames(Broker&)`: drains `FrameDecoder` into `out_` while `pending_out() < kOutHighWater`; closes on `kOutHardCap`.
+- `want_read()` now also returns false when `pending_out() >= kOutHighWater` (backpressure).
+- Half-close: `recv == 0` marks `peer_closed_` but `flush` still drains `out_`; `closed()` is `peer_closed_ && out_off_ >= out_.size()`.
+- `config.hpp`: `kOutHighWater` (1 MiB), `kOutLowWater` (256 KiB), `kOutHardCap` (4 MiB).
+- `tests/test_connection.cpp`: flush partial then drain, high-water toggles `want_read`, half-close still receives response, many FETCHes with a slow reader.
+
+**Decisions:**
+- **D28 — Two watermarks (high/low), not one.** A single threshold would flap: `want_read` would toggle every time `out_` hovers around it. High stops reading, low resumes; the gap is hysteresis.
+- **D29 — Frames left in the decoder are resumed by `flush`, not by waiting for `EPOLLIN`.** If a client has already sent requests and then waits for responses, the socket has nothing new to report; `flush` must call `process_frames` once `out_` drops below the low watermark.
+- **D30 — `recv == 0` does not discard pending output.** Half-close marks the peer closed but `out_` is still flushed before `closed()` becomes true.
+
+**Verification:**
+- `./build/aether_tests --gtest_filter='Connection.*'` → green.
+- ASan and TSan → green.
+
+---
+
+
+
