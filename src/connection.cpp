@@ -31,6 +31,62 @@ bool Connection::want_read() const {
 
 bool Connection::want_write() const { return out_off_ < out_.size(); }
 
+void Connection::process_frames(Broker& broker) {
+    while (pending_out() < config::kOutHighWater) {
+        auto frame = decoder_.next();
+        if (!frame.has_value()) {
+            break;
+        }
+        auto req = decode_request(*frame);
+        std::vector<uint8_t> resp_payload;
+        if (!req.has_value()) {
+            resp_payload = encode_response(StatusCode::kBadRequest, {});
+        } else {
+            resp_payload = dispatch_request(broker, *req);
+        }
+        auto wire = encode_frame(resp_payload);
+        out_.insert(out_.end(), wire.begin(), wire.end());
+
+        if (pending_out() > config::kOutHardCap) {
+            peer_closed_ = true;
+            return;
+        }
+    }
+}
+
+void Connection::flush(Broker& broker) {
+    while (out_off_ < out_.size()) {
+        ssize_t n = ::send(fd_.get(), out_.data() + out_off_, out_.size() - out_off_, MSG_NOSIGNAL);
+        if (n > 0) {
+            out_off_ += static_cast<std::size_t>(n);
+            last_activity_ = std::chrono::steady_clock::now();
+        } else if (n < 0) {
+            if (errno == EAGAIN || errno == EWOULDBLOCK) {
+                break;
+            }
+            if (errno == EINTR) {
+                continue;
+            }
+            Logger::log(Logger::Level::Error,
+                        std::string("send error: ") +
+                            std::error_code(errno, std::generic_category()).message());
+            peer_closed_ = true;
+            return;
+        } else {
+            break;
+        }
+    }
+
+    if (out_off_ >= out_.size()) {
+        out_.clear();
+        out_off_ = 0;
+    }
+
+    if (!peer_closed_ && pending_out() < config::kOutLowWater) {
+        process_frames(broker);
+    }
+}
+
 void Connection::on_readable(Broker& broker) {
     std::size_t total_read = 0;
     uint8_t buf[config::kRecvBufferSize];
@@ -78,61 +134,6 @@ void Connection::on_readable(Broker& broker) {
             peer_closed_ = true;
             return;
         }
-    }
-}
-
-void Connection::process_frames(Broker& broker) {
-    while (pending_out() < config::kOutHighWater) {
-        auto frame = decoder_.next();
-        if (!frame.has_value()) {
-            break;
-        }
-        auto req = decode_request(*frame);
-        std::vector<uint8_t> resp_payload;
-        if (!req.has_value()) {
-            resp_payload = encode_response(StatusCode::kBadRequest, {});
-        } else {
-            resp_payload = dispatch_request(broker, *req);
-        }
-        auto wire = encode_frame(resp_payload);
-        out_.insert(out_.end(), wire.begin(), wire.end());
-
-        if (pending_out() > config::kOutHardCap) {
-            peer_closed_ = true;
-            return;
-        }
-    }
-}
-
-void Connection::flush(Broker& broker) {
-    while (out_off_ < out_.size()) {
-        ssize_t n = ::send(fd_.get(), out_.data() + out_off_, out_.size() - out_off_, MSG_NOSIGNAL);
-        if (n > 0) {
-            out_off_ += static_cast<std::size_t>(n);
-            last_activity_ = std::chrono::steady_clock::now();
-        } else if (n < 0) {
-            if (errno == EAGAIN || errno == EWOULDBLOCK) {
-                break;
-            }
-            if (errno == EINTR) {
-                continue;
-            }
-            Logger::log(Logger::Level::Error,
-                        std::string("send error: ") +
-                            std::error_code(errno, std::generic_category()).message());
-            peer_closed_ = true;
-            return;
-        } else {
-            break;
-        }
-    }
-    if (out_off_ >= out_.size()) {
-        out_.clear();
-        out_off_ = 0;
-    }
-
-    if (!peer_closed_ && pending_out() < config::kOutLowWater) {
-        process_frames(broker);
     }
 }
 }  // namespace aether
