@@ -371,12 +371,12 @@ cmake -B build-tsan -DAETHER_SANITIZE=thread && cmake --build build-tsan -j && c
 
 | L12 | Ngày 13 | Roadmap ghi `accept4(..., SOCK_NONBLOCK)`. Thực tế: `SOCK_CLOEXEC` only (client blocking) — non-blocking client + epoll reactor để Ngày 16, tránh busy loop với `recv_some` blocking. | Đã xử lý (D26) |
 
-- [ ] `include/event_loop.hpp` + `src/event_loop.cpp` (hoặc giữ tên `TcpServer`; chọn một tên, ghi vào `docs/phase-5.md`): `std::unordered_map<uint64_t, std::unique_ptr<Connection>>` theo id; `epoll_wait` timeout 100 ms rồi kiểm `g_stop` (độ trễ tắt ≤ 100 ms, chấp nhận được)
-- [ ] ⚠️ **Đóng connection giữa lượt sự kiện:** một lượt `epoll_wait` có thể trả nhiều sự kiện. Nếu xử lý sự kiện A làm đóng fd 7, rồi sự kiện B accept connection mới cũng nhận fd 7 (fd được tái sử dụng), thì sự kiện cũ còn lại trong lượt có thể áp nhầm vào connection mới. Vì vậy tra connection bằng **id** (từ `data.u64`); id không còn thì bỏ qua sự kiện. Không bao giờ giữ con trỏ thô tới `Connection` đã có thể bị xóa
-- [ ] Dispatch: `EPOLLERR|EPOLLHUP` → đóng; `EPOLLIN` → `on_readable`; `EPOLLOUT` → `flush`. Sau mỗi xử lý cập nhật mask `EPOLLIN/EPOLLOUT` theo `wants_read()/wants_write()`
-- [ ] Giữ nguyên `Broker` + worker nền của Phase 4. **Bỏ member `pool_` khỏi server** (lớp `ThreadPool` vẫn nằm trong repo tới Ngày 19). ⚠️ Nếu quên, 8 thread rảnh vẫn được tạo lúc khởi động và số đo thread ở Ngày 18 sẽ sai
-- [ ] 🐧 Chạy `tests/e2e/quickstart.sh build` (phải xanh nguyên si), chạy `aether_frame_torture`, rồi `strace -f -c ./build/aether_server` vài giây: thấy `epoll_wait` chiếm phần lớn, không có `recvfrom` liên tục khi rảnh
-- [ ] 🌿 Commit: `feat: epoll event loop replaces blocking accept loop`
+- [x] `include/event_loop.hpp` + `src/event_loop.cpp` (hoặc giữ tên `TcpServer`; chọn một tên, ghi vào `docs/phase-5.md`): `std::unordered_map<uint64_t, std::unique_ptr<Connection>>` theo id; `epoll_wait` timeout 100 ms rồi kiểm `g_stop` (độ trễ tắt ≤ 100 ms, chấp nhận được)
+- [x] ⚠️ **Đóng connection giữa lượt sự kiện:** một lượt `epoll_wait` có thể trả nhiều sự kiện. Nếu xử lý sự kiện A làm đóng fd 7, rồi sự kiện B accept connection mới cũng nhận fd 7 (fd được tái sử dụng), thì sự kiện cũ còn lại trong lượt có thể áp nhầm vào connection mới. Vì vậy tra connection bằng **id** (từ `data.u64`); id không còn thì bỏ qua sự kiện. Không bao giờ giữ con trỏ thô tới `Connection` đã có thể bị xóa
+- [x] Dispatch: `EPOLLERR|EPOLLHUP` → đóng; `EPOLLIN` → `on_readable`; `EPOLLOUT` → `flush`. Sau mỗi xử lý cập nhật mask `EPOLLIN/EPOLLOUT` theo `wants_read()/wants_write()`
+- [x] Giữ nguyên `Broker` + worker nền của Phase 4. **Bỏ member `pool_` khỏi server** (lớp `ThreadPool` vẫn nằm trong repo tới Ngày 19). ⚠️ Nếu quên, 8 thread rảnh vẫn được tạo lúc khởi động và số đo thread ở Ngày 18 sẽ sai
+- [x] 🐧 Chạy `tests/e2e/quickstart.sh build` (phải xanh nguyên si), chạy `aether_frame_torture`, rồi `strace -f -c ./build/aether_server` vài giây: thấy `epoll_wait` chiếm phần lớn, không có `recvfrom` liên tục khi rảnh
+- [x] 🌿 Commit: `feat: epoll event loop replaces blocking accept loop`
 
 **Xong khi:** e2e + torture xanh với server mới; bạn giải thích được vì sao tra connection bằng id.
 

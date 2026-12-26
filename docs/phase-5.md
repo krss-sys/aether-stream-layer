@@ -96,5 +96,30 @@
 
 ---
 
+## 📅 Day 16 — EventLoop
+
+**What was done:**
+- Added `include/event_loop.hpp` + `src/event_loop.cpp`: `EventLoop` owning `Epoll`, `unordered_map<uint64_t, unique_ptr<Connection>> conns_`, `listen_fd_`, `Broker&`, `reserve_fd_`.
+- `run()`: `epoll_wait` with 100 ms timeout, checks `g_stop` (shutdown within ~100 ms); dispatches each event.
+- Listen fd registered with `id = 0` (`kListenId`); each accepted connection gets a monotonically increasing `id` (`next_id_++`), never reused.
+- `dispatch_event`: looks up the connection by `id` from `event.data.u64` (no raw pointer or fd); `EPOLLERR|EPOLLHUP` → close; `EPOLLIN` → `on_readable`; `EPOLLOUT` → `flush`; then `update_mask` from `want_read()`/`want_write()`.
+- `accept_ready`: `accept4(..., SOCK_NONBLOCK | SOCK_CLOEXEC)` in a loop until `EAGAIN`; `EMFILE` uses the reserve fd (drop one pending connection, restore reserve, log).
+- `TcpServer::run()` now runs the `EventLoop`; `ThreadPool pool_` and the old poll/accept path were removed (`ThreadPool` class remains until Day 19).
+- `config.hpp`: `kReadBudget`, `kOutHighWater`, `kOutLowWater`, `kOutHardCap` use `ULL` suffixes.
+
+**Decisions:**
+- **D31 — Look up connections by `id`, never by pointer or fd.** A single `epoll_wait` returns many events; if event A closes fd 7 and event B accepts a new connection that reuses fd 7, a stale event could hit the wrong connection. `id`s are never reused.
+- **D32 — Listen fd uses id 0; client ids start at 1.** `dispatch_event` branches on `id == kListenId`.
+- **D33 — `epoll_wait` timeout stays at 100 ms.** It bounds shutdown latency (≤ 100 ms) and costs ~10 wakeups/s when idle; `top` shows `%CPU ≈ 0`.
+
+**Verification:**
+- `./build/aether_tests --gtest_filter='Connection.*'` → green.
+- `./tests/e2e/quickstart.sh build` → `E2E OK`.
+- `./build/aether_frame_torture` → `[ALL PASS]`.
+- `strace -f -e trace=epoll_wait ./build/aether_server 8080` shows `epoll_wait` in a loop.
+- `top -p $(pgrep aether_server)` shows `%CPU ≈ 0` while idle.
+
+---
+
 
 
