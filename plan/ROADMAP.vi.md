@@ -401,11 +401,11 @@ cmake -B build-tsan -DAETHER_SANITIZE=thread && cmake --build build-tsan -j && c
 
 **Hôm nay làm gì:** mở thật nhiều connection rảnh và đo tài nguyên. **Mục tiêu:** có số thật cho "trước/sau". **Tại sao:** đây là bằng chứng cho lý do cả phase này tồn tại.
 
-- [ ] `tools/aether_conn_stress.cpp`: `aether_conn_stress <host> <port> <N> <hold_sec>` mở N connection (non-blocking `connect` hoặc nhiều thread), giữ `hold_sec` (≤ 50 giây), cứ 20 giây gửi một `PING` trên **mọi** connection để không bị idle timeout mặc định (60 giây) đóng giữa lúc đo; thêm vào `CMakeLists.txt`
-- [ ] 🐧 ⚠️ WSL2 thường cho tối đa 1024 fd mỗi tiến trình: chạy `ulimit -n` rồi `ulimit -n 8192` **trong cùng shell** cho cả server và tool (nếu báo "Operation not permitted" thì xem `ulimit -Hn`). Phía loopback, dải port tạm mặc định khoảng 28.000 port nên N = 2000–10.000 vẫn ổn
-- [ ] 🐧 Đo: `ls /proc/$(pidof aether_server)/task | wc -l` (số thread, kỳ vọng 2: reactor + `BrokerWorker`), `grep VmRSS /proc/$(pidof aether_server)/status`, `ss -tn state established '( sport = :8080 )' | wc -l`, `top -p $(pidof aether_server)` (CPU ≈ 0% khi rảnh). Chạy với **bản Release**
-- [ ] Đối chứng: `git stash`/checkout tag `v0.4.0`, chạy cùng kịch bản: kỳ vọng client thứ 9 treo. Ghi bảng trước/sau vào `docs/phase-5.md` **kèm commit hash và lệnh đã chạy**
-- [ ] 🌿 Commit: `test: add connection stress tool`
+- [x] `tools/aether_conn_stress.cpp`: `aether_conn_stress <host> <port> <N> <hold_sec>` mở N connection (non-blocking `connect` hoặc nhiều thread), giữ `hold_sec` (≤ 50 giây), cứ 20 giây gửi một `PING` trên **mọi** connection để không bị idle timeout mặc định (60 giây) đóng giữa lúc đo; thêm vào `CMakeLists.txt`
+- [x] 🐧 ⚠️ WSL2 thường cho tối đa 1024 fd mỗi tiến trình: chạy `ulimit -n` rồi `ulimit -n 8192` **trong cùng shell** cho cả server và tool (nếu báo "Operation not permitted" thì xem `ulimit -Hn`). Phía loopback, dải port tạm mặc định khoảng 28.000 port nên N = 2000–10.000 vẫn ổn
+- [x] 🐧 Đo: `ls /proc/$(pidof aether_server)/task | wc -l` (số thread, kỳ vọng 2: reactor + `BrokerWorker`), `grep VmRSS /proc/$(pidof aether_server)/status`, `ss -tn state established '( sport = :8080 )' | wc -l`, `top -p $(pidof aether_server)` (CPU ≈ 0% khi rảnh). Chạy với **bản Release**
+- [x] Đối chứng: `git stash`/checkout tag `v0.4.0`, chạy cùng kịch bản: kỳ vọng client thứ 9 treo. Ghi bảng trước/sau vào `docs/phase-5.md` **kèm commit hash và lệnh đã chạy**
+- [x] 🌿 Commit: `test: add connection stress tool`
 
 **Xong khi:** có bảng trước/sau với số đo thật; server mới giữ ≥ 2000 connection với CPU gần 0.
 
