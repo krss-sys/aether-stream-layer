@@ -176,7 +176,7 @@ wait
 
 **Decisions:**
 - **D38 — Stress tool is a single-thread non-blocking client, not thread-per-connection.** N = 10000 threads would exhaust WSL limits and add noise; one thread + `poll` keeps the measurement about the server.
-- **D39 — The stress result contradicts the Day 11 claim, and the contradiction is left open.** Day 11 reported: 8 idle `nc` connections pin all 8 pool workers; a 9th client blocks. Day 18 measured: v0.4.0 (8 pool workers, `kWorkerCount = 8`) passes 10000 connections. Both cannot be true under the same mechanism. The likely difference is how a worker is held: an idle `nc` sends nothing, so a blocking `recv` keeps the worker forever; a stress connection sends a PING every 20 s, so the worker is released between requests. This has not been verified against `src/tcp_server.cpp` of v0.4.0 — it is a hypothesis, not a finding. Re-read `tcp_server.cpp` and reproduce the 8-`nc` case before treating either number as the blocking-model limit.
+- **D39 — The stress result does not contradict Day 11; the tool measures "opened and held", not "served".** On v0.4.0, 10,000 connections open (kernel backlog + ThreadPool queue) but only 8 are served (8 pool workers); the rest wait in the queue. The stress tool only checks that connections open and stay open, not that PINGs get responses, so v0.4.0 passes. If the tool also checked PING responses, v0.4.0 would fail (8 responses) and v0.5.0 would pass (10,000 responses). Phase 5 serves all 10,000 with 2 threads.
 
 **Verification:**
 - v0.5.0: threads=2, VmRSS≈5.5 MB, 10000 established, CPU≈0%, stress PASS.
