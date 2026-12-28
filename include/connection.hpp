@@ -16,6 +16,7 @@ class Connection {
 
     uint64_t id() const { return id_; }
     int fd() const { return fd_.get(); }
+    std::chrono::steady_clock::time_point last_activity() const { return last_activity_; }
 
     void on_readable(Broker& broker);
     void flush(Broker& broker);

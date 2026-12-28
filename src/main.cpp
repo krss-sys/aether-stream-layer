@@ -7,7 +7,7 @@
 #include "tcp_server.hpp"
 
 int main(int argc, char** argv) {
-    uint16_t port = aether::config::kDefaultPort;
+    aether::config::ServerOptions opts;
 
     if (argc > 1) {
         try {
@@ -17,7 +17,7 @@ int main(int argc, char** argv) {
                                     "Invalid port: " + std::string(argv[1]));
                 return 1;
             }
-            port = static_cast<uint16_t>(parsed);
+            opts.port = static_cast<uint16_t>(parsed);
         } catch (const std::exception&) {
             aether::Logger::log(aether::Logger::Level::Error,
                                 "Invalid port: " + std::string(argv[1]));
@@ -25,7 +25,7 @@ int main(int argc, char** argv) {
         }
     }
     try {
-        aether::TcpServer server(port);
+        aether::TcpServer server(opts);
         server.setup_signals();
         server.run();
     } catch (const std::exception& e) {

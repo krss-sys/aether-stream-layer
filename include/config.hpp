@@ -20,12 +20,18 @@ constexpr std::size_t kMaxGroups = 1024;
 constexpr std::size_t kMaxFetchMessages = 1000;
 constexpr std::size_t kIngestCapacity = 65536;
 constexpr std::size_t kOutHighWater = 1ULL * 1024ULL * 1024ULL;
-constexpr std::size_t kOutLowWater  = 256ULL * 1024ULL;
-constexpr std::size_t kOutHardCap   = 4ULL * 1024ULL * 1024ULL;
+constexpr std::size_t kOutLowWater = 256ULL * 1024ULL;
+constexpr std::size_t kOutHardCap = 4ULL * 1024ULL * 1024ULL;
 
 static_assert(kMaxMessageSize + 17 <= kMaxFrameSize,
               "FETCH response header does not fit in a frame");
 static_assert(kMaxMessageSize + 3 + 64 <= kMaxFrameSize,
               "PRODUCE request header does not fit in a frame");
+
+struct ServerOptions {
+    uint16_t port = kDefaultPort;
+    std::size_t max_connections = 10000;
+    int idle_timeout_ms = 60000;
+};
 
 }  // namespace aether::config
