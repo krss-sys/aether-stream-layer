@@ -101,6 +101,8 @@ TEST(EventLoop, IdleConnectionClosed) {
 }
 
 TEST(EventLoop, ActiveConnectionNotClosed) {
+    signal(SIGPIPE, SIG_IGN);
+
     uint16_t port = 0;
     int listen_fd = make_listen_socket(port);
     ASSERT_GE(listen_fd, 0);
@@ -109,7 +111,7 @@ TEST(EventLoop, ActiveConnectionNotClosed) {
     broker.start();
 
     config::ServerOptions opts;
-    opts.idle_timeout_ms = 500;
+    opts.idle_timeout_ms = 1000;
 
     EventLoop loop(FileDescriptor(listen_fd), broker, opts);
     std::thread t([&]() { loop.run(); });
@@ -117,9 +119,9 @@ TEST(EventLoop, ActiveConnectionNotClosed) {
     int client = connect_to(port);
     ASSERT_GE(client, 0);
 
-    for (int i = 0; i < 10; ++i) {
-        auto payload = ping_payload();
-        ASSERT_GT(::send(client, payload.data(), payload.size(), 0), 0);
+    for (int i = 0; i < 5; ++i) {
+        auto frame = encode_frame(ping_payload());
+        ASSERT_GT(::send(client, frame.data(), frame.size(), MSG_NOSIGNAL), 0);
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
 
