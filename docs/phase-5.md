@@ -143,3 +143,43 @@
 - ASan and TSan → green.
 - `./tests/e2e/quickstart.sh build` → `E2E OK`; `aether_frame_torture` → `[ALL PASS]`.
 
+---
+
+## 📅 Day 18 — Connection stress measurement
+
+**What was done:**
+- Added `tools/aether_conn_stress.cpp`: opens N connections (non-blocking connect, single-thread `poll`), holds `hold_sec` (≤ 50 s), sends a PING frame every 20 s to avoid the 60 s idle timeout. Added to `CMakeLists.txt`.
+- Measured the epoll build (v0.5.0) against the blocking build (v0.4.0) at N = 2000 and N = 10000, hold = 50 s, Release.
+
+**Measured (N = 10000, hold = 50 s, Release):**
+
+| Metric | v0.4.0 (ThreadPool) | v0.5.0 (epoll) |
+|---|---|---|
+| Threads | 10 | 2 |
+| VmRSS | 5372 kB | 5572 kB |
+| Established (`ss`) | 10000 | 10000 |
+| CPU idle | 0.0% | 0.0% |
+| Stress result | PASS 10000/10000, pings=20000 | PASS 10000/10000, pings=20000 |
+
+**Commands:**
+```bash
+ulimit -n 20000
+./build-release/aether_server &          # v0.5.0
+./build-release/aether_conn_stress 127.0.0.1 8080 10000 50 &
+sleep 15
+ls /proc/$(pidof aether_server)/task | wc -l
+grep VmRSS /proc/$(pidof aether_server)/status
+ss -tn state established '( sport = :8080 )' | wc -l
+top -b -n 1 -p $(pidof aether_server) | tail -2
+wait
+```
+
+**Decisions:**
+- **D38 — Stress tool is a single-thread non-blocking client, not thread-per-connection.** N = 10000 threads would exhaust WSL limits and add noise; one thread + `poll` keeps the measurement about the server.
+- **D39 — The stress result contradicts the Day 11 claim, and the contradiction is left open.** Day 11 reported: 8 idle `nc` connections pin all 8 pool workers; a 9th client blocks. Day 18 measured: v0.4.0 (8 pool workers, `kWorkerCount = 8`) passes 10000 connections. Both cannot be true under the same mechanism. The likely difference is how a worker is held: an idle `nc` sends nothing, so a blocking `recv` keeps the worker forever; a stress connection sends a PING every 20 s, so the worker is released between requests. This has not been verified against `src/tcp_server.cpp` of v0.4.0 — it is a hypothesis, not a finding. Re-read `tcp_server.cpp` and reproduce the 8-`nc` case before treating either number as the blocking-model limit.
+
+**Verification:**
+- v0.5.0: threads=2, VmRSS≈5.5 MB, 10000 established, CPU≈0%, stress PASS.
+- v0.4.0: threads=10, VmRSS≈5.4 MB, 10000 established, CPU≈0%, stress PASS.
+
+
