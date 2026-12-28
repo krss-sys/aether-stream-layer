@@ -8,11 +8,16 @@
 #include <unistd.h>
 
 #include <cerrno>
+#include <chrono>
 #include <string>
 #include <system_error>
 #include <utility>
 #include <vector>
 
+#include "config.hpp"
+#include "connection.hpp"
+#include "epoll.hpp"
+#include "event_loop.hpp"
 #include "logger.hpp"
 #include "stop_flag.hpp"
 
@@ -22,10 +27,12 @@ namespace {
 constexpr uint64_t kListenId = 0;
 }
 
-EventLoop::EventLoop(FileDescriptor listen_fd, Broker& broker)
+EventLoop::EventLoop(FileDescriptor listen_fd, Broker& broker, config::ServerOptions opts)
     : listen_fd_(std::move(listen_fd)),
       broker_(broker),
-      reserve_fd_(FileDescriptor(::open("/dev/null", O_RDONLY))) {
+      reserve_fd_(FileDescriptor(::open("/dev/null", O_RDONLY))),
+      opts_(opts),
+      last_sweep_(std::chrono::steady_clock::now()) {
     epoll_.add(listen_fd_.get(), EPOLLIN, kListenId);
 }
 
@@ -40,6 +47,11 @@ void EventLoop::run() {
         for (int i = 0; i < n; ++i) {
             dispatch_event(events[static_cast<std::size_t>(i)]);
         }
+        auto now = std::chrono::steady_clock::now();
+        if (now - last_sweep_ >= std::chrono::seconds(1)) {
+            sweep_idle();
+            last_sweep_ = now;
+        }
     }
 }
 
@@ -48,10 +60,8 @@ void EventLoop::accept_ready() {
         sockaddr_in client_addr{};
         socklen_t client_len = sizeof(client_addr);
 
-        int client_fd = ::accept4(listen_fd_.get(),
-                                  reinterpret_cast<sockaddr*>(&client_addr),
-                                  &client_len,
-                                  SOCK_NONBLOCK | SOCK_CLOEXEC);
+        int client_fd = ::accept4(listen_fd_.get(), reinterpret_cast<sockaddr*>(&client_addr),
+                                  &client_len, SOCK_NONBLOCK | SOCK_CLOEXEC);
         if (client_fd < 0) {
             int err = errno;
             if (err == EAGAIN || err == EWOULDBLOCK) {
@@ -62,8 +72,8 @@ void EventLoop::accept_ready() {
             }
             if (err == EMFILE) {
                 reserve_fd_.reset();
-                int rejected = ::accept4(listen_fd_.get(), nullptr, nullptr,
-                                         SOCK_NONBLOCK | SOCK_CLOEXEC);
+                int rejected =
+                    ::accept4(listen_fd_.get(), nullptr, nullptr, SOCK_NONBLOCK | SOCK_CLOEXEC);
                 if (rejected >= 0) {
                     ::close(rejected);
                 }
@@ -71,11 +81,9 @@ void EventLoop::accept_ready() {
                 if (r >= 0) {
                     reserve_fd_ = FileDescriptor(r);
                 } else {
-                    Logger::log(Logger::Level::Error,
-                                "accept: failed to restore reserve_fd");
+                    Logger::log(Logger::Level::Error, "accept: failed to restore reserve_fd");
                 }
-                Logger::log(Logger::Level::Warn,
-                            "accept: EMFILE, dropped a pending connection");
+                Logger::log(Logger::Level::Warn, "accept: EMFILE, dropped a pending connection");
                 return;
             }
             Logger::log(Logger::Level::Error,
@@ -87,6 +95,11 @@ void EventLoop::accept_ready() {
         int nodelay = 1;
         ::setsockopt(client_fd, IPPROTO_TCP, TCP_NODELAY, &nodelay, sizeof(nodelay));
 
+        if (conns_.size() >= opts_.max_connections) {
+            ::close(client_fd);
+            Logger::log(Logger::Level::Warn, "accept: connection limit reached, dropped");
+            continue;
+        }
         uint64_t id = next_id_++;
         if (!epoll_.add(client_fd, EPOLLIN, id)) {
             ::close(client_fd);
@@ -155,6 +168,21 @@ void EventLoop::update_mask(Connection& conn) {
         return;
     }
     epoll_.mod(conn.fd(), mask, conn.id());
+}
+
+void EventLoop::sweep_idle() {
+    auto now = std::chrono::steady_clock::now();
+    auto timeout = std::chrono::milliseconds(opts_.idle_timeout_ms);
+
+    for (auto it = conns_.begin(); it != conns_.end();) {
+        Connection& conn = *it->second;
+        if (now - conn.last_activity() > timeout) {
+            epoll_.del(conn.fd());
+            it = conns_.erase(it);
+        } else {
+            ++it;
+        }
+    }
 }
 
 }  // namespace aether
