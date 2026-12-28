@@ -9,16 +9,17 @@
 #include <system_error>
 #include <utility>
 
+#include "config.hpp"
 #include "event_loop.hpp"
 #include "stop_flag.hpp"
 
 namespace aether {
 
-TcpServer::TcpServer(uint16_t port) : port_(port) {}
+TcpServer::TcpServer(config::ServerOptions opts) : opts_(opts) {}
 
 namespace {
 void handle_signal(int) { g_stop.store(true); }
-}
+}  // namespace
 
 void TcpServer::setup_signals() {
     struct sigaction sa;
@@ -46,7 +47,7 @@ void TcpServer::listen_start() {
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
     addr.sin_addr.s_addr = INADDR_ANY;
-    addr.sin_port = htons(port_);
+    addr.sin_port = htons(opts_.port);
     if (::bind(listen_fd_.get(), reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) < 0) {
         throw std::system_error(errno, std::generic_category(), "Failed to bind socket");
     }
@@ -59,7 +60,7 @@ void TcpServer::listen_start() {
 void TcpServer::run() {
     listen_start();
     broker_.start();
-    EventLoop loop(std::move(listen_fd_), broker_);
+    EventLoop loop(std::move(listen_fd_), broker_, opts_);
     loop.run();
     broker_.stop();
 }
