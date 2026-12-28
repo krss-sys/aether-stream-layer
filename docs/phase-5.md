@@ -121,5 +121,25 @@
 
 ---
 
+## 📅 Day 17 — Idle timeout, connection limit, ServerOptions
 
+**What was done:**
+- `config.hpp`: added `struct ServerOptions { uint16_t port = kDefaultPort; std::size_t max_connections = 10000; int idle_timeout_ms = 60000; };`.
+- `EventLoop` constructor takes `config::ServerOptions`; stores `opts_` and `last_sweep_`.
+- `sweep_idle()`: runs once per second from `run()`, walks `conns_`, closes any connection whose `now - last_activity() > idle_timeout_ms` (`epoll_.del` + `conns_.erase`).
+- `accept_ready()`: if `conns_.size() >= opts_.max_connections`, the accepted fd is closed immediately, a Warn is logged, and the loop continues.
+- `Connection::last_activity()` getter (public) added for `sweep_idle`.
+- `TcpServer` and `main.cpp` take `ServerOptions` (port from `argv[1]`).
+- `tests/test_event_loop.cpp`: idle connection closed (~200 ms), active PING connection not closed, third connection rejected at `max_connections = 2`.
+
+**Decisions:**
+- **D34 — Idle sweep once per second, O(n) over `conns_`.** With a few thousand connections this is tens of microseconds per second (~0.01% CPU). A timer wheel is the improvement path if measurements ever demand it.
+- **D35 — `last_activity_` is updated on read, not on write.** Idle timeout means "client has not sent anything for too long". A slow reader that only receives (server writes) is still idle and should be closed; otherwise a client that never sends could hold a connection forever.
+- **D36 — Over the connection limit, the accepted fd is closed immediately.** Leaving it in the accept backlog would make the client think it is connected. Immediate close gives the client a clean EOF.
+- **D37 — `ServerOptions` is a runtime struct, not `constexpr`.** Tests need to set short timeouts and small limits (e.g. 200 ms, max 2) without rebuilding.
+
+**Verification:**
+- `./build/aether_tests --gtest_filter='EventLoop.*'` → green.
+- ASan and TSan → green.
+- `./tests/e2e/quickstart.sh build` → `E2E OK`; `aether_frame_torture` → `[ALL PASS]`.
 

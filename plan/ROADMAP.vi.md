@@ -386,12 +386,12 @@ cmake -B build-tsan -DAETHER_SANITIZE=thread && cmake --build build-tsan -j && c
 
 **Hôm nay làm gì:** đóng connection rảnh quá lâu, giới hạn tổng số connection, và cho server nhận cấu hình lúc chạy. **Mục tiêu:** làm nốt việc idle timeout mà đợt audit đã hoãn. **Tại sao:** không có timeout thì client treo giữ tài nguyên mãi; và test cần timeout ngắn (hằng `constexpr` không đổi được lúc test).
 
-- [ ] `struct ServerOptions` trong `config.hpp` (giá trị mặc định lấy từ các hằng hiện có): `port`, `max_connections` (mặc định 10.000), `idle_timeout_ms` (mặc định 60.000), ... `EventLoop` nhận nó qua constructor
-- [ ] Quét một lần mỗi giây: duyệt map, đóng connection có `now - last_activity_ > idle_timeout_ms`. `last_activity_` cập nhật khi **đọc được dữ liệu** (ghi response không tính). Duyệt O(n) mỗi giây với vài nghìn connection là chấp nhận được; ghi chú rằng timer wheel là hướng cải tiến nếu số đo đòi
-- [ ] Vượt `max_connections`: `accept` rồi **đóng ngay** + log Warn (client thấy EOF rõ ràng; để connection treo trong backlog thì client tưởng đã kết nối). Ghi quyết định vào `docs/phase-5.md`
-- [ ] 🧪 Test: `idle_timeout_ms = 200` → client im lặng bị đóng trong ≈ 200–1500 ms (dùng biên rộng, vòng chờ có hạn, không so sánh thời gian sát nút); client gửi `PING` mỗi 50 ms **không** bị đóng; `max_connections = 2` → connection thứ 3 nhận EOF
-- [ ] 📝 Ghi vào `docs/phase-5.md`: idle timeout đã xong (hạng mục hoãn từ đợt audit), kèm commit
-- [ ] 🌿 Commit: `feat: idle timeout and connection limit`
+- [x] `struct ServerOptions` trong `config.hpp` (giá trị mặc định lấy từ các hằng hiện có): `port`, `max_connections` (mặc định 10.000), `idle_timeout_ms` (mặc định 60.000), ... `EventLoop` nhận nó qua constructor
+- [x] Quét một lần mỗi giây: duyệt map, đóng connection có `now - last_activity_ > idle_timeout_ms`. `last_activity_` cập nhật khi **đọc được dữ liệu** (ghi response không tính). Duyệt O(n) mỗi giây với vài nghìn connection là chấp nhận được; ghi chú rằng timer wheel là hướng cải tiến nếu số đo đòi
+- [x] Vượt `max_connections`: `accept` rồi **đóng ngay** + log Warn (client thấy EOF rõ ràng; để connection treo trong backlog thì client tưởng đã kết nối). Ghi quyết định vào `docs/phase-5.md`
+- [x] 🧪 Test: `idle_timeout_ms = 200` → client im lặng bị đóng trong ≈ 200–1500 ms (dùng biên rộng, vòng chờ có hạn, không so sánh thời gian sát nút); client gửi `PING` mỗi 50 ms **không** bị đóng; `max_connections = 2` → connection thứ 3 nhận EOF
+- [x] 📝 Ghi vào `docs/phase-5.md`: idle timeout đã xong (hạng mục hoãn từ đợt audit), kèm commit
+- [x] 🌿 Commit: `feat: idle timeout and connection limit`
 
 **Xong khi:** test xanh, idle timeout hoạt động; bạn giải thích được vì sao ghi response không làm mới `last_activity_`.
 
