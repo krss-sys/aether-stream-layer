@@ -1,6 +1,5 @@
 #pragma once
 
-#include <chrono>
 #include <condition_variable>
 #include <cstddef>
 #include <mutex>
@@ -60,22 +59,6 @@ class ThreadSafeQueue {
             closed_ = true;
         }
         cv_.notify_all();
-    }
-
-    std::optional<T> pop_for(std::chrono::milliseconds timeout) {
-        std::unique_lock<std::mutex> lock(mtx_);
-
-        if (!cv_.wait_for(lock, timeout, [&] { return !q_.empty() || closed_; })) {
-            return std::nullopt;
-        }
-
-        if (q_.empty()) {
-            return std::nullopt;
-        }
-
-        T item = std::move(q_.front());
-        q_.pop();
-        return item;
     }
 
     size_t size() const {

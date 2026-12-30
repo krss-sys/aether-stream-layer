@@ -20,14 +20,6 @@ TEST(ThreadSafeQueueTest, BasicPushPop) {
     EXPECT_EQ(popped.value(), 42);
 }
 
-TEST(ThreadSafeQueueTest, PopEmptyQueueWithTimeout) {
-    aether::ThreadSafeQueue<int> queue;
-
-    auto popped = queue.pop_for(std::chrono::milliseconds(50));
-
-    EXPECT_FALSE(popped.has_value());
-}
-
 TEST(ThreadSafeQueueTest, MPMCStressTest) {
     aether::ThreadSafeQueue<int> queue;
 
@@ -91,38 +83,6 @@ TEST(ThreadSafeQueueTest, CloseWakesUpBlockedConsumer) {
     queue.close();
 
     consumer.join();
-}
-
-TEST(ThreadSafeQueueTest, PopForTimeoutOnEmptyQueue) {
-    aether::ThreadSafeQueue<int> queue;
-
-    auto start_time = std::chrono::steady_clock::now();
-
-    auto popped = queue.pop_for(std::chrono::milliseconds(50));
-
-    auto end_time = std::chrono::steady_clock::now();
-    auto elapsed =
-        std::chrono::duration_cast<std::chrono::milliseconds>(end_time - start_time).count();
-
-    EXPECT_FALSE(popped.has_value());
-
-    EXPECT_GE(elapsed, 40);
-}
-
-TEST(ThreadSafeQueueTest, PopForSuccessBeforeTimeout) {
-    aether::ThreadSafeQueue<int> queue;
-
-    std::thread producer([&queue]() {
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
-        queue.push(99);
-    });
-
-    auto popped = queue.pop_for(std::chrono::milliseconds(200));
-
-    producer.join();
-
-    ASSERT_TRUE(popped.has_value());
-    EXPECT_EQ(popped.value(), 99);
 }
 
 TEST(ThreadSafeQueueBounded, TryPushRejectsWhenFull) {
