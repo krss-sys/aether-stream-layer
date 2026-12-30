@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/hero.svg" alt="AETHER STREAM LAYER: produce frames flowing from a producer to an in-memory broker, with acknowledgements flowing back" width="100%">
+<img src="docs/assets/hero.svg" alt="AETHER STREAM LAYER: produce frames flowing through an epoll reactor to an in-memory broker, with acknowledgements flowing back" width="100%">
 
 <br>
 
@@ -11,7 +11,7 @@
 
 <br><br>
 
-**A from-scratch C++20 TCP message broker: length-prefixed framing, an in-memory topic log, consumer-group offsets and a bounded ingest queue, built on raw POSIX sockets with zero runtime dependencies.**<br>
+**A from-scratch C++20 TCP message broker: length-prefixed framing, an in-memory topic log, consumer-group offsets and a bounded ingest queue, served by a single-threaded epoll reactor on raw Linux sockets with zero runtime dependencies.**<br>
 The foundation of an AP-oriented streaming layer for the **Aether Platform**.
 
 [Overview](#-overview) · [Architecture](#-architecture) · [Delivery semantics](#-delivery-semantics) · [Wire protocol](#-wire-protocol) · [Quick start](#-quick-start) · [Testing & quality](#-testing--quality) · [Design notes](#-design-notes) · [Known limitations](#-known-limitations) · [Structure](#-project-structure) · [Roadmap](#-roadmap)
@@ -24,20 +24,19 @@ The foundation of an AP-oriented streaming layer for the **Aether Platform**.
 
 ## 🧭 Overview
 
-Aether Stream Layer answers the unglamorous questions first: *how do you get whole messages out of a TCP byte stream, survive hostile input, serve many clients with bounded resources, and shut down cleanly?* Phase 4 builds a small broker on top of those answers.
+Aether Stream Layer answers the unglamorous questions first: *how do you get whole messages out of a TCP byte stream, survive hostile input, serve many clients with bounded resources, and shut down cleanly?* Phase 4 built a small broker on top of those answers. Phase 5 moved it onto an `epoll` reactor, so an idle client costs a file descriptor instead of a thread.
 
-| **8** | **1 MiB** | **4 B** | **65,536** | **59** | **4** |
-|:-----:|:---------:|:-------:|:----------:|:------:|:-----:|
-| pool workers | max frame payload | big-endian length header | ingest queue capacity | unit tests | CI build configs |
+<img src="docs/assets/stats.svg" alt="2 server threads, 10,000 connection limit, 1 MiB max frame, 65,536 ingest queue, 69 unit tests, 4 CI build configs" width="100%">
 
 > [!IMPORTANT]
-> **Where the project stands: end of Phase 4.** The echo server of Phases 1–3 is now an **in-memory broker**: `PRODUCE` is acknowledged immediately into a bounded ingest queue, a worker appends to a per-topic log, `FETCH` reads by offset for a consumer group, and `COMMIT` records progress. The wire format is [protocol v1](docs/PROTOCOL.md).
-> **Not built yet:** `epoll` event loop (Phase 5), log retention and benchmarks (Phase 6), server CLI flags and graceful drain (Phase 7). There is deliberately **no on-disk persistence**: this is an AP, in-memory design. See [Known limitations](#-known-limitations) for the honest list.
+> **Where the project stands: end of Phase 5.** One reactor thread serves every connection and one broker worker appends to the topic logs. `PRODUCE` is acknowledged into a bounded ingest queue, `FETCH` reads by offset for a consumer group, and `COMMIT` records progress. The wire format is [protocol v1](docs/PROTOCOL.md).
+> **Not built yet:** log retention and benchmarks (Phase 6), server CLI flags and graceful drain (Phase 7). There is deliberately **no on-disk persistence**: this is an AP, in-memory design. See [Known limitations](#-known-limitations) for the honest list.
 
 ### What's in the box
 
 - 🧱 **Framing**: `Length (4 B, big-endian) | Payload`, with a hard 1 MiB cap enforced *before* any allocation.
 - 📜 **Protocol v1**: `Command(1) | TopicLength(2 BE) | Topic | Body`; commands `PING`, `PRODUCE`, `FETCH`, `COMMIT`; status `kOk` / `kBusy` / `kBadRequest`.
+- ⚡ **Event-driven I/O**: level-triggered `epoll`, non-blocking sockets, write backpressure, half-close support, idle timeout and a connection limit.
 - 🧠 **In-memory broker**: `TopicLog` (append-only `deque` with offsets), `OffsetTracker` (per `(topic, group)`), a bounded `ThreadSafeQueue` for ingest, and one `std::jthread` worker.
 - 🛡️ **ACK = accepted, not stored**: `kOk` means "in broker memory". A crash can lose acknowledged-but-unlogged messages, and that is documented.
 - 🧯 **Clean shutdown**: `SIGINT` / `SIGTERM` flip an atomic flag; `Broker::stop()` drains the ingest queue before joining the worker.
@@ -47,19 +46,21 @@ Aether Stream Layer answers the unglamorous questions first: *how do you get who
 
 ## 🔌 Architecture
 
-<img src="docs/assets/architecture.svg" alt="A request travels from clients through the accept loop, the thread pool and dispatch_request into the broker's bounded ingest queue. The kOk acknowledgement returns to the client before the worker appends the message to the topic log." width="100%">
+<img src="docs/assets/architecture.svg" alt="Clients connect to one epoll reactor thread that reads, decodes, dispatches and writes. PRODUCE goes through a bounded ingest queue to a broker worker thread that appends to the topic log." width="100%">
 
 **How one `PRODUCE` is served**
 
-1. **Accept.** `TcpServer::run()` polls the listening socket. On `POLLIN`, `accept_one()` wraps the new socket in a `FileDescriptor`, sets `SO_RCVTIMEO` and records the peer `ip:port`.
-2. **Hand off.** The accept loop submits `handle_session(conn, broker_)` to the `ThreadPool` and returns to `poll()`. It never blocks on a client.
-3. **Decode.** A worker runs `recv_some` → `FrameDecoder` → `decode_request`. A malformed v1 payload gets `kBadRequest` and the connection stays open; an oversized frame header closes it.
-4. **Dispatch.** `dispatch_request(Broker&, const Request&)` is a pure function with no socket and no I/O, so tests call it directly and Phase 5 can reuse it.
-5. **Ingest.** `PRODUCE` validates the topic name and message size, creates the topic if needed (bounded by `kMaxTopics`) and `try_push`es into the ingest queue. Result: `kOk`, or `kBusy` when the queue is full.
-6. **Append.** The broker worker drains the queue into the topic's `TopicLog`. The client has already been answered by then.
+1. **Accept.** `EventLoop::run()` waits in `epoll_wait` (100 ms). When the listening socket is readable, `accept4(SOCK_NONBLOCK | SOCK_CLOEXEC)` loops until `EAGAIN`; each new connection gets an id that is never reused.
+2. **Read.** `Connection::on_readable` calls `recv` until `EAGAIN` or the 64 KiB read budget, then feeds `FrameDecoder`. There is no hand-off to another thread.
+3. **Decode.** `decode_request` parses protocol v1. A malformed payload gets `kBadRequest` and the connection stays open; an oversized frame header closes it.
+4. **Dispatch.** `dispatch_request(Broker&, const Request&)` is a pure function with no socket and no I/O, so tests call it directly.
+5. **Ingest.** `PRODUCE` validates the message size, creates the topic if needed (bounded by `kMaxTopics`) and `try_push`es into the ingest queue. Result: `kOk`, or `kBusy` when the queue is full.
+6. **Reply and append.** The response is queued on the connection and sent when `epoll` reports `EPOLLOUT`. Independently, the broker worker drains the queue into the topic's `TopicLog`.
 
 > [!NOTE]
-> **Still blocking by design.** One connection pins one worker, so at most 8 clients are served at once; a 9th waits in the pool's queue. `epoll` arrives in Phase 5. The full decision log (D1–D19) is in [`docs/phase-4.md`](docs/phase-4.md).
+> **One reactor thread serves all connections.** `PING`, `FETCH` and `COMMIT` run inline in that thread. Decisions D20–D39 are in [`docs/phase-5.md`](docs/phase-5.md).
+
+<img src="docs/assets/reactor.svg" alt="One turn of the event loop: epoll_wait, accept4, receive and decode, dispatch, send, update the event mask and sweep idle connections." width="100%">
 
 <details>
 <summary><b>Show the connection lifecycle as a sequence diagram</b></summary>
@@ -68,30 +69,32 @@ Aether Stream Layer answers the unglamorous questions first: *how do you get who
 sequenceDiagram
     autonumber
     actor C as Client
-    participant M as Main thread<br/>TcpServer::run
-    participant Q as ThreadSafeQueue
-    participant W as Worker<br/>handle_session
+    participant E as EventLoop (reactor)
     participant B as Broker
     participant L as TopicLog
 
-    C->>M: connect()
-    M->>M: accept_one() → FileDescriptor
-    M->>Q: submit(handle_session)
-    Note over M: back to poll() immediately
-    Q->>W: pop()
-    loop every frame
-        C->>W: bytes (split or coalesced by TCP)
-        W->>W: recv_some → FrameDecoder → decode_request
-        W->>B: dispatch_request(broker, req)
-        B-->>W: kOk / kBusy / data
-        W-->>C: send_all(encode_frame(response))
+    C->>E: connect()
+    E->>E: accept4 → new id, epoll add
+    loop every request
+        C->>E: bytes (split or coalesced by TCP)
+        E->>E: recv → FrameDecoder → decode_request
+        E->>B: dispatch_request(broker, req)
+        B-->>E: encoded response
+        E->>E: queue in out_, enable EPOLLOUT
+        E-->>C: send() on EPOLLOUT
         Note over B,L: for PRODUCE the broker worker appends later
     end
-    C->>W: close() → recv() == 0
-    W->>W: ~FileDescriptor closes the socket
+    C->>E: close() → recv() == 0
+    E->>E: flush pending output, epoll del, close
 ```
 
 </details>
+
+### 🚰 Backpressure
+
+<img src="docs/assets/backpressure.svg" alt="Reading from a connection stops while 1 MiB or more of output is pending. Frames left in the decoder resume below 256 KiB. 4 MiB is a hard cap." width="100%">
+
+A client that sends requests but does not read replies stops being read once **1 MiB** of output is pending, and is read again as soon as it drops below that. Frames already sitting in the decoder are resumed by `flush()` once output falls below **256 KiB**. A connection that passes **4 MiB** is marked for close.
 
 <img src="docs/assets/divider.svg" alt="" width="100%">
 
@@ -131,6 +134,8 @@ TCP is a byte stream with no message boundaries, so every message is one **frame
 | `PING` | 4 | Liveness check |
 
 Status codes: `kOk = 0`, `kBusy = 1` (ingest queue full), `kBadRequest = 2`. Topic and group names match `[A-Za-z0-9._-]{1,64}`.
+
+<img src="docs/assets/guards.svg" alt="An oversized length header is rejected before any allocation" width="100%">
 
 **Hostile-input guards**
 
@@ -190,7 +195,8 @@ The same flow runs end to end in CI through [`tests/e2e/quickstart.sh`](tests/e2
 |:--|:--|
 | `aether_server` | The broker server (optional port as `argv[1]`) |
 | `aether_cli` | `[--host H] [--port P] <command>`: `ping`, `produce <topic> <msg>`, `fetch <topic> <group> [max]` (default 10), `commit <topic> <group> <offset>` |
-| `aether_frame_torture` | Network torture test: coalescing, fragmentation, hostile length |
+| `aether_frame_torture` | Network torture test, 6 scenarios |
+| `aether_conn_stress` | `<host> <port> <N> <hold_sec>`: opens N connections, holds them, sends `PING` every 20 s |
 | `aether_tests` | GoogleTest unit tests |
 
 **Configuration** lives in [`include/config.hpp`](include/config.hpp). There are no server CLI flags yet (Phase 7).
@@ -198,15 +204,28 @@ The same flow runs end to end in CI through [`tests/e2e/quickstart.sh`](tests/e2
 | Constant | Value | Meaning |
 |:--|:--:|:--|
 | `kDefaultPort` | `8080` | Default listening port |
-| `kWorkerCount` | `8` | ThreadPool size = max concurrently served clients |
-| `kRecvBufferSize` | `4096` | Per-read buffer in `handle_session` |
-| `kRecvTimeoutSec` | `1` | `SO_RCVTIMEO`; each expiry re-checks the stop flag |
-| `kPollTimeoutMs` | `500` | Accept-loop `poll()` timeout |
+| `kRecvBufferSize` | `4096` | Per-read buffer in `Connection::on_readable` |
+| `kReadBudget` | `64 KiB` | Read budget per readable event, so one client cannot hog the loop |
+| `kOutHighWater` | `1 MiB` | Stop reading a connection at this much pending output |
+| `kOutLowWater` | `256 KiB` | `flush()` resumes buffered frames below this |
+| `kOutHardCap` | `4 MiB` | Close a connection whose pending output exceeds this |
 | `kMaxFrameSize` | `1 MiB` | Frame length cap |
 | `kMaxMessageSize` | `kMaxFrameSize - 128` | Max message (leaves room for protocol headers) |
 | `kMaxTopics` | `64` | Hard topic cap, enforced at `PRODUCE` |
 | `kMaxGroups` | `1024` | Max `(topic, group)` entries in `OffsetTracker` |
+| `kMaxFetchMessages` | `1000` | Max messages in one `FETCH` reply |
 | `kIngestCapacity` | `65536` | Bounded ingest queue capacity |
+
+Runtime settings are the `ServerOptions` struct:
+
+| Field | Default | Meaning |
+|:--|:--:|:--|
+| `port` | `8080` | Listening port |
+| `max_connections` | `10000` | Extra connections are closed immediately |
+| `idle_timeout_ms` | `60000` | Close a connection with no traffic for this long (swept once per second) |
+
+> [!TIP]
+> To hold 10,000 connections, raise the descriptor limit first: `ulimit -n 20000`.
 
 <img src="docs/assets/divider.svg" alt="" width="100%">
 
@@ -220,17 +239,22 @@ ctest --test-dir build --output-on-failure
 ./build/aether_tests --gtest_filter='Broker.*'
 ```
 
-59 tests in 10 files:
+<img src="docs/assets/tests.svg" alt="Unit tests by area, 69 in total" width="100%">
+
+69 tests in 12 files:
 
 | Area | Tests | Covers |
 |:--|:-:|:--|
 | Protocol codec | 13 | Round-trip, truncation, fuzz-lite |
-| Queue | 10 | Plain and bounded MPMC `ThreadSafeQueue`, `try_push` |
-| Offset tracker | 9 | Forward-only, per `(topic, group)`, `kMaxGroups` |
 | Broker | 10 | Produce / fetch / commit, `kBusy`, `FETCH` zero / clamp checks, stop drains accepted messages |
+| Offset tracker | 9 | Forward-only, per `(topic, group)`, `kMaxGroups` |
+| Connection | 8 | Partial and coalesced reads, oversized header, partial flush, backpressure, half-close, slow reader |
+| Queue | 7 | Plain and bounded MPMC `ThreadSafeQueue`, `try_push` |
 | Framing | 6 | `encode_frame`, `FrameDecoder` |
 | Topic log | 5 | Offset continuity, `max_bytes`, concurrent append/read |
-| Other | 6 | ThreadPool (2), `FileDescriptor` (2), `net_io` (1), `AetherClient` reconnect (1) |
+| Epoll | 4 | Timeout, `EPOLLIN`, `del`, peer close |
+| Event loop | 3 | Idle timeout, active connection kept, connection limit |
+| Other | 4 | `FileDescriptor` (2), `net_io` (1), `AetherClient` reconnect (1) |
 
 ### 🌪️ Network torture test
 
@@ -240,7 +264,28 @@ With the server running on the default port:
 ./build/aether_frame_torture
 ```
 
-It sends **PING** frames three ways and checks the responses: three frames coalesced in one `send`, one frame dribbled a byte at a time, and a hostile `FF FF FF FF` header that must make the server close the connection. Success ends with `[ALL PASS]`.
+It runs six scenarios against the live server. Success ends with `[ALL PASS]`.
+
+| # | Scenario | Expected |
+|:-:|:--|:--|
+| 1 | Three `PING` frames coalesced in one `send` | Three replies |
+| 2 | One frame sent a byte at a time | One reply |
+| 3 | Hostile `FF FF FF FF` length header | Server closes the connection |
+| 4 | Client resets with RST (`SO_LINGER` 0) | Server still answers new clients |
+| 5 | Half-close right after a request | Reply still arrives |
+| 6 | 1,000 `PING`s, never read | Server still answers new clients |
+
+### 📈 Connection stress
+
+<img src="docs/assets/scale.svg" alt="At 10,000 connections the thread count fell from 10 to 2 while resident memory stayed about the same; both builds held the connections open." width="100%">
+
+```bash
+ulimit -n 20000
+./build/aether_server &
+./build/aether_conn_stress 127.0.0.1 8080 10000 50
+```
+
+The tool verifies that connections open and stay open, not that each `PING` is answered. That is why the old 8-worker build also passes it, although it could only serve 8 of those clients at a time. Method and numbers: [`docs/phase-5.md`](docs/phase-5.md), Day 18.
 
 ### 🔁 End-to-end
 
@@ -284,9 +329,10 @@ Builds use `-Wall -Wextra -Wpedantic`. Style is pinned by [`.clang-format`](.cla
 <details open>
 <summary><b>Resource safety</b></summary>
 
-- **Every socket has an owner.** `FileDescriptor` is a move-only RAII wrapper. `accept_one()` wraps the fd *before* calling `setsockopt`, so a throw cannot leak it. `AetherClient` owns its socket the same way.
+- **Every socket has an owner.** `FileDescriptor` is a move-only RAII wrapper. Each `Connection` owns its socket, and `Epoll` owns its descriptor. `AetherClient` owns its socket the same way.
 - **Memory is bounded by a validated value.** Nothing is sized from a peer-supplied length before it is checked against `kMaxFrameSize`. The ingest queue is bounded by `kIngestCapacity`.
-- **Workers survive bad tasks.** The pool catches exceptions per task and logs them.
+- **Events are matched by id, not fd.** A stale event cannot reach a new connection that reused the same fd number (D31).
+- **`Epoll` calls report failure with `bool`.** A failed `add` drops that one connection instead of the server (D24).
 
 </details>
 
@@ -303,9 +349,11 @@ Builds use `-Wall -Wextra -Wpedantic`. Style is pinned by [`.clang-format`](.cla
 <details>
 <summary><b>Shutdown and resilience</b></summary>
 
-- **Signal handlers do one thing:** set `std::atomic<bool> g_stop`. Blocking reads use a 1 s `SO_RCVTIMEO` and re-check the flag on every expiry.
-- **The accept loop survives transient errors.** Failed `accept()` calls are logged, with a 100 ms back-off on `EMFILE`.
-- **Short reads and writes are handled.** `recv_exact` and `send_all` loop over partial transfers and retry on `EINTR`; `send_all` uses `MSG_NOSIGNAL`.
+<img src="docs/assets/shutdown.svg" alt="Shutdown sequence: signal, flag, loop exit, queue drain, worker join" width="100%">
+
+- **Signal handlers do one thing:** set `std::atomic<bool> g_stop`. The loop checks it after every `epoll_wait` (100 ms timeout); then the broker drains its ingest queue and joins the worker.
+- **`EMFILE` does not freeze the loop.** A reserve descriptor is released to accept and drop one pending connection, then reopened (D25).
+- **Short reads and writes are handled.** Partial frames wait in `FrameDecoder`, partial writes resume on `EPOLLOUT`, `EINTR` is retried and `send` uses `MSG_NOSIGNAL`.
 
 </details>
 
@@ -313,17 +361,20 @@ Builds use `-Wall -Wextra -Wpedantic`. Style is pinned by [`.clang-format`](.cla
 
 ## 🚧 Known limitations
 
-Phase 4 is a working core, not a finished product. Things to know before you rely on it:
+Phase 5 is a working core, not a finished product. Things to know before you rely on it:
 
 - **No retention yet.** `TopicLog` only grows; eviction is planned for Phase 6.
-- **Blocking I/O.** One client pins one of 8 workers (Phase 5).
+- **One reactor thread.** Request handling does not scale across cores.
+- **No per-connection exception isolation.** The event loop catches nothing, so an exception such as `std::bad_alloc` stops the server.
+- **Pending replies are not drained on shutdown** (graceful drain is Phase 7).
+- **No authentication or TLS.** The server listens on all interfaces.
 - **Everything is in memory.** Restart = empty broker.
 
 <img src="docs/assets/divider.svg" alt="" width="100%">
 
 ## 📁 Project structure
 
-<img src="docs/assets/codemap.svg" alt="Source modules grouped by layer: entry points, network, protocol, broker and config." width="100%">
+<img src="docs/assets/codemap.svg" alt="Source modules grouped by layer: entry points, reactor, protocol, broker and shared." width="100%">
 
 <details open>
 <summary><b>Show the tree</b> (tracked files)</summary>
@@ -337,22 +388,27 @@ aether-stream-layer/
 │   ├── broker.hpp                  # Broker: produce / fetch / commit + async worker
 │   ├── client.hpp                  # AetherClient: connect / send_frame / recv_frame / call
 │   ├── config.hpp                  # Tunables and protocol limits
-│   ├── connection_guard.hpp        # RAII log of client connect / disconnect
+│   ├── connection.hpp              # Per-connection state, read / write path, backpressure
+│   ├── connection_guard.hpp        # RAII connect / disconnect log (currently unused)
+│   ├── epoll.hpp                   # RAII wrapper over epoll
+│   ├── event_loop.hpp              # Reactor: accept, dispatch, idle sweep
 │   ├── file_descriptor.hpp         # Move-only RAII wrapper for POSIX fds
 │   ├── frame.hpp                   # Frame encode / FrameDecoder
 │   ├── logger.hpp                  # Thread-safe logger (stderr)
 │   ├── message.hpp                 # Protocol v1 codec: Request / Response / BodyReader
 │   ├── net_io.hpp                  # send_all / recv_some / recv_exact
 │   ├── offset_tracker.hpp          # Per (topic, group) committed offset
-│   ├── session.hpp                 # handle_session + dispatch_request
+│   ├── session.hpp                 # dispatch_request
 │   ├── stop_flag.hpp               # Global atomic shutdown flag
-│   ├── tcp_server.hpp              # Accept loop + Broker ownership
-│   ├── thread_pool.hpp             # Fixed-size pool of std::jthread workers
+│   ├── tcp_server.hpp              # Listen socket, signals, Broker ownership
 │   ├── thread_safe_queue.hpp       # Mutex + condvar queue (bounded, try_push)
 │   └── topic_log.hpp               # Append-only log with offsets
 ├── src/
 │   ├── broker.cpp
 │   ├── client.cpp
+│   ├── connection.cpp
+│   ├── epoll.cpp
+│   ├── event_loop.cpp
 │   ├── frame.cpp
 │   ├── logger.cpp
 │   ├── main.cpp
@@ -366,16 +422,19 @@ aether-stream-layer/
 │   │   └── quickstart.sh
 │   ├── test_broker.cpp
 │   ├── test_client_reconnect.cpp
+│   ├── test_connection.cpp
+│   ├── test_epoll.cpp
+│   ├── test_event_loop.cpp
 │   ├── test_fd.cpp
 │   ├── test_frame.cpp
 │   ├── test_message.cpp
 │   ├── test_net_io.cpp
 │   ├── test_offset_tracker.cpp
-│   ├── test_pool.cpp
 │   ├── test_queue.cpp
 │   └── test_topic_log.cpp
 ├── tools/
 │   ├── aether_cli.cpp
+│   ├── aether_conn_stress.cpp
 │   ├── aether_frame_torture.cpp
 │   └── check_docs.sh
 ├── docs/
@@ -384,6 +443,7 @@ aether-stream-layer/
 │   ├── phase-2.md                  # historical
 │   ├── phase-3.md                  # historical
 │   ├── phase-4.md
+│   ├── phase-5.md
 │   └── assets/                     # the animated SVGs used by this README
 ├── plan/ROADMAP.vi.md
 ├── .clang-format
@@ -401,7 +461,7 @@ aether-stream-layer/
 
 ## 🎯 Roadmap
 
-<img src="docs/assets/roadmap.svg" alt="Phases 1 to 4 are done (echo server, framing, thread pool, broker). Phases 5 to 7 are planned: epoll, retention, and server flags with packaging." width="100%">
+<img src="docs/assets/roadmap.svg" alt="Phases 1 to 5 are done (echo server, framing, thread pool, broker, epoll). Phases 6 and 7 are planned: retention, then server flags with packaging." width="100%">
 
 | | Phase | Delivered / planned | Notes |
 |:-:|:--|:--|:--|
@@ -409,7 +469,7 @@ aether-stream-layer/
 | ✅ | **2 · Protocol & framing** | Big-endian length prefix, 1 MiB cap, `FrameDecoder` | [notes](docs/phase-2.md) |
 | ✅ | **3 · Concurrency** | Blocking ThreadPool, `ThreadSafeQueue`, ASan / TSan | [notes](docs/phase-3.md) |
 | ✅ | **4 · Broker core + protocol v1** | `PRODUCE` / `FETCH` / `COMMIT`, `TopicLog`, `OffsetTracker`, bounded ingest, CLI, e2e | [notes](docs/phase-4.md) |
-| ⬜ | **5 · Event-driven I/O** | `epoll` reactor, idle timeout, backpressure | planned |
+| ✅ | **5 · Event-driven I/O** | `epoll` reactor, backpressure, half-close, idle timeout, connection limit, `ServerOptions`, stress tool | [notes](docs/phase-5.md) |
 | ⬜ | **6 · AP behaviour measured** | Retention, overload policy, benchmarks, crash loss window | planned |
 | ⬜ | **7 · Packaging & release** | CLI flags, graceful drain, `v1.0.0` | planned |
 
@@ -424,6 +484,7 @@ aether-stream-layer/
 | [`phase-2.md`](docs/phase-2.md) | Why big-endian, why 1 MiB, framing *(historical)* |
 | [`phase-3.md`](docs/phase-3.md) | ThreadPool design, shutdown internals *(historical)* |
 | [`phase-4.md`](docs/phase-4.md) | Broker, TopicLog, OffsetTracker, protocol v1, decision log D1–D19 |
+| [`phase-5.md`](docs/phase-5.md) | `epoll` reactor, `Connection`, `EventLoop`, idle timeout, stress measurement, D20–D39 |
 
 <br>
 
