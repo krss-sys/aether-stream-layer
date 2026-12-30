@@ -1,61 +1,9 @@
 #include "session.hpp"
 
-#include <cerrno>
-#include <cstring>
-#include <system_error>
-
 #include "config.hpp"
-#include "connection_guard.hpp"
-#include "frame.hpp"
-#include "logger.hpp"
 #include "message.hpp"
-#include "net_io.hpp"
-#include "stop_flag.hpp"
 
 namespace aether {
-void handle_session(const std::shared_ptr<FileDescriptor>& client_fd, Broker& broker) {
-    ConnectionGuard guard;
-    FrameDecoder decoder;
-    uint8_t buffer[config::kRecvBufferSize];
-
-    while (true) {
-        ssize_t bytes_received = recv_some(client_fd->get(), buffer, sizeof(buffer));
-
-        if (bytes_received > 0) {
-            decoder.feed(buffer, static_cast<size_t>(bytes_received));
-
-            while (auto frame = decoder.next()) {
-                auto req = decode_request(*frame);
-                std::vector<uint8_t> response_body;
-
-                if (!req.has_value()) {
-                    response_body = encode_response(StatusCode::kBadRequest, {});
-                } else {
-                    response_body = dispatch_request(broker, *req);
-                }
-
-                auto wire_bytes = encode_frame(response_body);
-                if (!send_all(client_fd->get(), wire_bytes.data(), wire_bytes.size())) {
-                    Logger::log(Logger::Level::Error, "Send error, closing connection");
-                    return;
-                }
-            }
-
-            if (decoder.has_error()) {
-                Logger::log(Logger::Level::Warn, "Frame exceeds size limit. Closing connection");
-                return;
-            }
-        } else if (bytes_received == 0) {
-            break;
-        } else {
-            if (!g_stop.load()) {
-                Logger::log(Logger::Level::Error,
-                            "Recv error: " + std::system_category().message(errno));
-            }
-            break;
-        }
-    }
-}
 
 std::vector<uint8_t> dispatch_request(Broker& broker, const Request& req) {
     switch (req.cmd) {
