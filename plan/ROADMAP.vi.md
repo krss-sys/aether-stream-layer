@@ -415,11 +415,11 @@ cmake -B build-tsan -DAETHER_SANITIZE=thread && cmake --build build-tsan -j && c
 
 **Hôm nay làm gì:** xóa mô hình cũ không còn dùng, mở rộng torture, chạy sanitizer. **Mục tiêu:** repo chỉ còn một mô hình I/O. **Tại sao:** code chết trong repo là một nguồn lệch tài liệu nữa. Ngày này cũng là buffer để bù câu hỏi Phase 4.
 
-- [ ] Xóa `ThreadPool` + `test_pool.cpp` + `handle_session` blocking (`git tag v0.4.0` giữ lịch sử); `phase-3.md` đã có `<!-- historical -->` nên để nguyên. Cập nhật `CMakeLists.txt`, README (`check_docs.sh` sẽ báo nếu sót)
-- [ ] Xử lý `ThreadSafeQueue::pop_for` (đợt audit ghi "không dùng sau 2 phase thì xem xét xóa"): Phase 4 không dùng nó, nên **xóa** hàm cùng test của nó, ghi vào `docs/phase-5.md`
-- [ ] Mở rộng `aether_frame_torture` thêm: client đóng đột ngột (RST: `SO_LINGER` với timeout 0 rồi `close`), half-close sau request, và "slow reader" (gửi nhiều FETCH, không đọc) — kiểm server vẫn sống và RSS không tăng vô hạn
-- [ ] 🐧 3 build sanitizer, chạy `ctest` và torture dưới từng cái; chạy `strace -f -c` lúc rảnh: không có syscall quay vòng
-- [ ] 🌿 Commit: `refactor: remove blocking thread pool path and unused pop_for`
+- [x] Xóa `ThreadPool` + `test_pool.cpp` + `handle_session` blocking (`git tag v0.4.0` giữ lịch sử); `phase-3.md` đã có `<!-- historical -->` nên để nguyên. Cập nhật `CMakeLists.txt`, README (`check_docs.sh` sẽ báo nếu sót)
+- [x] Xử lý `ThreadSafeQueue::pop_for` (đợt audit ghi "không dùng sau 2 phase thì xem xét xóa"): Phase 4 không dùng nó, nên **xóa** hàm cùng test của nó, ghi vào `docs/phase-5.md`
+- [x] Mở rộng `aether_frame_torture` thêm: client đóng đột ngột (RST: `SO_LINGER` với timeout 0 rồi `close`), half-close sau request, và "slow reader" (gửi nhiều FETCH, không đọc) — kiểm server vẫn sống và RSS không tăng vô hạn
+- [x] 🐧 3 build sanitizer, chạy `ctest` và torture dưới từng cái; chạy `strace -f -c` lúc rảnh: không có syscall quay vòng
+- [x] 🌿 Commit: `refactor: remove blocking thread pool path and unused pop_for`
 
 **Xong khi:** 3 build sanitizer xanh, `check_docs.sh` xanh, `grep -rn ThreadPool src include tests tools` rỗng.
 
