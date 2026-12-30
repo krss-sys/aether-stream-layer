@@ -182,4 +182,43 @@ wait
 - v0.5.0: threads=2, VmRSS≈5.5 MB, 10000 established, CPU≈0%, stress PASS.
 - v0.4.0: threads=10, VmRSS≈5.4 MB, 10000 established, CPU≈0%, stress PASS.
 
+---
 
+## 🏁 Phase 5 Summary
+
+**What Phase 5 delivered:** the broker moved from the blocking `ThreadPool` (8 workers, 8 concurrent clients) to a single-thread **`epoll` reactor** that serves thousands of idle connections; backpressure, idle timeout, connection limit, and runtime `ServerOptions`.
+
+**Reactor:**
+
+```mermaid
+flowchart LR
+    C["Client"] -->|bytes| E["EventLoop<br/>epoll_wait 100ms"]
+    E -->|EPOLLIN| R["Connection::on_readable"]
+    R -->|"recv → FrameDecoder → decode_request"| D["dispatch_request"]
+    D -->|Request| B["Broker"]
+    B -->|response bytes| O["Connection::out_"]
+    O -->|EPOLLOUT| F["Connection::flush<br/>send → socket"]
+    F --> C
+    B -.->|PRODUCE| Q[("IngestQueue")]
+    Q -.->|append| L[("TopicLog")]
+```
+
+**Key decisions (full log D20–D39 above):**
+- **D31** — connections looked up by `id`, never pointer/fd; fd reuse across an `epoll_wait` batch cannot hit the wrong connection.
+- **D33** — `epoll_wait` timeout 100 ms; shutdown within ~100 ms, ~10 wakeups/s when idle.
+- **D34** — idle sweep once per second, O(n) over `conns_`; timer wheel is the improvement path if needed.
+- **D35** — `last_activity_` updated on read, not write; idle timeout is "client sent nothing", not "server wrote".
+- **D36** — over `max_connections`, the accepted fd is closed immediately (client sees EOF); never left in the backlog.
+- **D37** — `ServerOptions` is runtime (tests set 200 ms / max 2 without rebuilding).
+- **D28** — two watermarks (1 MiB high, 256 KiB low) for `want_read` hysteresis.
+- **D29** — frames left in the decoder are resumed by `flush`, not by waiting for `EPOLLIN`.
+
+**Before/after (Day 18):**
+| | v0.4.0 (ThreadPool) | Phase 5 (epoll reactor) |
+|:--|:--|:--|
+| Threads | 10 (main + 8 workers + broker) | 2 (reactor + BrokerWorker) |
+| Connections served concurrently | 8 | 10,000 (measured) |
+| 10,000 opened connections | opened, 8 served, rest queued | opened and served |
+| Idle CPU | ≈ 0% | ≈ 0% |
+
+**Not in Phase 5:** log retention/eviction (Phase 6), server CLI flags, graceful drain, packaging (Phase 7).

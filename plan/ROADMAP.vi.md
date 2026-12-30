@@ -427,11 +427,11 @@ cmake -B build-tsan -DAETHER_SANITIZE=thread && cmake --build build-tsan -j && c
 
 ### Ngày 20 — Đồng bộ, review, tag `v0.5.0`
 
-- [ ] CI xanh; `docs/phase-5.md` (≤ 80 dòng: sơ đồ reactor, bảng trước/sau, các quyết định)
-- [ ] Cập nhật README (kiến trúc, mô hình I/O), `check_docs.sh` xanh
-- [ ] **Đồng bộ roadmap:** đối chiếu Phase 6 với repo thật (tên hàm, hằng số, cấu trúc đã đổi); sửa `plan/ROADMAP.vi.md`, ghi "Nhật ký lệch"
-- [ ] Buffer: việc dở ở Ngày 11–19
-- [ ] 🌿 `git tag -a v0.5.0 -m "phase 5: epoll event loop"`, `git push --tags`
+- [x] CI xanh; `docs/phase-5.md` (≤ 80 dòng: sơ đồ reactor, bảng trước/sau, các quyết định)
+- [x] Cập nhật README (kiến trúc, mô hình I/O), `check_docs.sh` xanh
+- [x] **Đồng bộ roadmap:** đối chiếu Phase 6 với repo thật (tên hàm, hằng số, cấu trúc đã đổi); sửa `plan/ROADMAP.vi.md`, ghi "Nhật ký lệch"
+- [x] Buffer: việc dở ở Ngày 11–19
+- [x] 🌿 `git tag -a v0.5.0 -m "phase 5: epoll event loop"`, `git push --tags`
 
 **Xong khi:** tag `v0.5.0` có trên GitHub và CI xanh.
 
@@ -441,9 +441,9 @@ cmake -B build-tsan -DAETHER_SANITIZE=thread && cmake --build build-tsan -j && c
 
 **Sau phase 5 bạn có:** một reactor `epoll` một thread phục vụ hàng nghìn connection, backpressure hai ngưỡng, idle timeout, giới hạn connection, và số đo trước/sau cho thấy mô hình mới thắng.
 
-- [ ] Giữ được ≥ 2000 connection rảnh, vài thread, CPU gần 0 (có bảng số đo)
-- [ ] Không còn `ThreadPool`/`handle_session` blocking; `pop_for` đã xóa, idle timeout đã có
-- [ ] Tag `v0.5.0`
+- [x] Giữ được ≥ 2000 connection rảnh, vài thread, CPU gần 0 (có bảng số đo)
+- [x] Không còn `ThreadPool`/`handle_session` blocking; `pop_for` đã xóa, idle timeout đã có
+- [x] Tag `v0.5.0`
 
 **Tự kiểm tra:**
 
