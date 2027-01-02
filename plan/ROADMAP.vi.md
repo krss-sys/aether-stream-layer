@@ -473,12 +473,12 @@ cmake -B build-tsan -DAETHER_SANITIZE=thread && cmake --build build-tsan -j && c
 
 **Hôm nay làm gì:** viết `aether_bench`, đo bản hiện tại, ghi lại. **Mục tiêu:** có con số gốc để mọi tối ưu sau này so vào. **Tại sao:** tối ưu không có số đo là đoán mò, và số đo không có commit hash là số đo vô chủ.
 
-- [ ] `tools/aether_bench.cpp`: `--host --port --conns 4 --msgs 200000 --size 128 --pipeline 1 --topic bench`. Mỗi connection một `std::jthread`, dùng `AetherClient`. In: msg/s, MB/s, độ trễ p50/p99/max (µs). Đếm **riêng** `kOk` và `kBusy` (hàng đợi ingest có thể đầy khi producer nhanh hơn worker); throughput tính trên `kOk`, và nếu `kBusy` đáng kể thì ghi vào cột kết quả, đừng giấu. Lưu mẫu độ trễ vào vector riêng từng thread rồi gộp, sắp xếp (đừng khóa mutex mỗi mẫu)
-- [ ] ⚠️ Chỉ đo **bản Release** (`-DCMAKE_BUILD_TYPE=Release`); sanitizer làm chậm 2–10 lần. Chạy server với `2>/dev/null` để log không lẫn vào phép đo
-- [ ] 🐧 Server và bench dùng chung CPU nên số bị méo: ghim lõi, `taskset -c 0-1 ./build/aether_server` và `taskset -c 2-3 ./build/aether_bench ...` (xem `nproc` trước). Loopback đo CPU chứ không đo mạng, ghi rõ điều đó
-- [ ] Bỏ lượt chạy đầu (warm-up), chạy 3 lần, lấy trung vị
-- [ ] 📝 `docs/BENCHMARKS.md`: bảng gồm ngày, commit hash, `lscpu | grep 'Model name'`, bản WSL2 (`uname -r`), build type, tham số, kết quả. **Một dòng một lần đo**; quy tắc: dòng cũ không sửa, chỉ thêm
-- [ ] 🌿 Commit: `feat: add benchmark tool and baseline results`
+- [x] `tools/aether_bench.cpp`: `--host --port --conns 4 --msgs 200000 --size 128 --pipeline 1 --topic bench`. Mỗi connection một `std::jthread`, dùng `AetherClient`. In: msg/s, MB/s, độ trễ p50/p99/max (µs). Đếm **riêng** `kOk` và `kBusy` (hàng đợi ingest có thể đầy khi producer nhanh hơn worker); throughput tính trên `kOk`, và nếu `kBusy` đáng kể thì ghi vào cột kết quả, đừng giấu. Lưu mẫu độ trễ vào vector riêng từng thread rồi gộp, sắp xếp (đừng khóa mutex mỗi mẫu)
+- [x] ⚠️ Chỉ đo **bản Release** (`-DCMAKE_BUILD_TYPE=Release`); sanitizer làm chậm 2–10 lần. Chạy server với `2>/dev/null` để log không lẫn vào phép đo
+- [x] 🐧 Server và bench dùng chung CPU nên số bị méo: ghim lõi, `taskset -c 0-1 ./build/aether_server` và `taskset -c 2-3 ./build/aether_bench ...` (xem `nproc` trước). Loopback đo CPU chứ không đo mạng, ghi rõ điều đó
+- [x] Bỏ lượt chạy đầu (warm-up), chạy 3 lần, lấy trung vị
+- [x] 📝 `docs/BENCHMARKS.md`: bảng gồm ngày, commit hash, `lscpu | grep 'Model name'`, bản WSL2 (`uname -r`), build type, tham số, kết quả. **Một dòng một lần đo**; quy tắc: dòng cũ không sửa, chỉ thêm
+- [x] 🌿 Commit: `feat: add benchmark tool and baseline results`
 
 **Xong khi:** có dòng baseline đầu tiên trong BENCHMARKS.md, và ai chạy lại cùng lệnh cũng ra số cùng cỡ.
 

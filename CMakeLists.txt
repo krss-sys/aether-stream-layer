@@ -37,6 +37,9 @@ target_link_libraries(aether_frame_torture PRIVATE aether_core)
 add_executable(aether_conn_stress tools/aether_conn_stress.cpp)
 target_link_libraries(aether_conn_stress PRIVATE aether_core)
 
+add_executable(aether_bench tools/aether_bench.cpp)
+target_link_libraries(aether_bench PRIVATE aether_core)
+
 # --- Tests ---
 include(FetchContent)
 FetchContent_Declare(
