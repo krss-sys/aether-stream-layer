@@ -1,6 +1,7 @@
 #include "client.hpp"
 
 #include <arpa/inet.h>
+#include <netinet/tcp.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -44,6 +45,12 @@ bool AetherClient::connect(const std::string& host, uint16_t port) {
 
     if (::connect(m_sockfd.get(), reinterpret_cast<sockaddr*>(&server_addr), sizeof(server_addr)) <
         0) {
+        disconnect();
+        return false;
+    }
+
+    int nodelay = 1;
+    if (::setsockopt(m_sockfd.get(), IPPROTO_TCP, TCP_NODELAY, &nodelay, sizeof(nodelay)) < 0) {
         disconnect();
         return false;
     }
